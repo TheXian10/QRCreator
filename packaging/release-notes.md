@@ -1,6 +1,6 @@
 ## Novedades de la versión 2.4 · What's new in 2.4
 
-_2.4.1: misma versión, publicada de nuevo para incluir el instalador de Mac (GitHub no tenía máquinas Mac disponibles al publicar la 2.4.0)._
+_2.4.2: mismas novedades de la 2.4, con todos los instaladores juntos (en la 2.4.0 y la 2.4.1 GitHub no tuvo máquinas Mac libres y faltó el de Mac o el de iPhone; ahora ambos se crean en la misma máquina)._
 
 - **Teléfono (Android e iPhone)**: la app respeta el notch, la barra de estado y la barra
   de gestos. Nueva organización como app de verdad: barra superior, vista previa fija,

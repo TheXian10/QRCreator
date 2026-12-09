@@ -722,7 +722,7 @@ dependencies = [
 
 [[package]]
 name = "creador-qr"
-version = "2.4.1"
+version = "2.4.2"
 dependencies = [
  "ab_glyph",
  "arboard",

@@ -90,13 +90,13 @@ jobs:
           path: dist/*
 
   macos:
-    name: macOS
+    name: macOS e iPhone
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
         with:
-          targets: aarch64-apple-darwin,x86_64-apple-darwin
+          targets: aarch64-apple-darwin,x86_64-apple-darwin,aarch64-apple-ios
       - uses: Swatinem/rust-cache@v2
       - name: Versión
         run: echo "VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
@@ -136,6 +136,23 @@ jobs:
           lipo -info "$MNT/QR Creator.app/Contents/MacOS/creador-qr"
           codesign --verify --deep --strict --verbose=2 "$MNT/QR Creator.app"
           hdiutil detach "$MNT"
+      - name: Compilar para iPhone
+        env:
+          IPHONEOS_DEPLOYMENT_TARGET: "14.0"
+        run: cargo build --release --target aarch64-apple-ios --bin creador-qr
+      - name: Crear el .ipa (sin firmar)
+        run: |
+          APP="Payload/QR Creator.app"
+          mkdir -p "$APP" dist
+          cp target/aarch64-apple-ios/release/creador-qr "$APP/"
+          sed "s/__VERSION__/$VERSION/g" packaging/ios/Info.plist > "$APP/Info.plist"
+          cp packaging/icons/ios/*.png "$APP/"
+          cp LICENSE "$APP/LICENSE.txt"
+          cp THIRD-PARTY.md "$APP/THIRD-PARTY.md"
+          printf 'APPL????' > "$APP/PkgInfo"
+          plutil -lint "$APP/Info.plist"
+          lipo -info "$APP/creador-qr"
+          zip -qry "dist/QRCreator-$VERSION-iOS-sin-firmar.ipa" Payload
       - uses: actions/upload-artifact@v4
         with:
           name: macos
@@ -209,43 +226,9 @@ jobs:
           name: android
           path: dist/*
 
-  ios:
-    name: iOS
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v5
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: aarch64-apple-ios
-      - uses: Swatinem/rust-cache@v2
-      - name: Versión
-        run: echo "VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
-      - name: Compilar
-        # La versión mínima del programa coincide con la de Info.plist (iOS 14).
-        env:
-          IPHONEOS_DEPLOYMENT_TARGET: "14.0"
-        run: cargo build --release --target aarch64-apple-ios --bin creador-qr
-      - name: Crear el .ipa (sin firmar)
-        run: |
-          APP="Payload/QR Creator.app"
-          mkdir -p "$APP" dist
-          cp target/aarch64-apple-ios/release/creador-qr "$APP/"
-          sed "s/__VERSION__/$VERSION/g" packaging/ios/Info.plist > "$APP/Info.plist"
-          cp packaging/icons/ios/*.png "$APP/"
-          cp LICENSE "$APP/LICENSE.txt"
-          cp THIRD-PARTY.md "$APP/THIRD-PARTY.md"
-          printf 'APPL????' > "$APP/PkgInfo"
-          plutil -lint "$APP/Info.plist"
-          lipo -info "$APP/creador-qr"
-          zip -qry "dist/QRCreator-$VERSION-iOS-sin-firmar.ipa" Payload
-      - uses: actions/upload-artifact@v4
-        with:
-          name: ios
-          path: dist/*
-
   publicar:
     name: Publicar en GitHub
-    needs: [windows, linux, macos, android, ios]
+    needs: [windows, linux, macos, android]
     # Se publica aunque falle algún sistema, con los archivos que sí se crearon.
     if: always()
     runs-on: ubuntu-latest
