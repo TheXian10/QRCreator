@@ -1,6 +1,6 @@
 [package]
 name = "creador-qr"
-version = "2.4.3"
+version = "2.4.4"
 edition = "2021"
 description = "Crea códigos QR bonitos sin internet / Create beautiful QR codes offline"
 repository = "https://github.com/TheXian10/QRCreator"

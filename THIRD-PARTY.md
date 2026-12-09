@@ -15,6 +15,7 @@ de código abierto, cada uno con su propia licencia:
 | rfd | Cuadros de abrir y guardar (escritorio) | MIT |
 | arboard | Portapapeles (escritorio) | MIT o Apache-2.0 |
 | sys-locale | Idioma del sistema | MIT o Apache-2.0 |
-| Fuentes Ubuntu, Hack y Noto Emoji (incluidas en egui) | Letras e iconos | Ubuntu Font Licence, MIT, OFL-1.1 |
+| Inter (Rasmus Andersson) | Letra de la interfaz y del marco del QR | SIL OFL 1.1 (`assets/fonts/Inter-LICENSE.txt`) |
+| Fuentes Ubuntu, Hack y Noto Emoji (incluidas en egui) | Símbolos e iconos | Ubuntu Font Licence, MIT, OFL-1.1 |
 
 La lista completa de dependencias y sus versiones está en `Cargo.lock`.

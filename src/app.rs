@@ -183,18 +183,15 @@ fn bold() -> FontFamily {
 /// gruesa para los títulos. Los iconos siguen saliendo de las fuentes de egui.
 fn install_fonts(ctx: &egui::Context) {
     let mut fonts = egui::FontDefinitions::default();
+    // Las letras de serie de egui quedan detrás como respaldo (símbolos e iconos).
     let defaults = fonts.families.get(&FontFamily::Proportional).cloned().unwrap_or_default();
-    if let Some(bytes) = platform::ui_font() {
-        fonts.font_data.insert("sistema".into(), Arc::new(egui::FontData::from_owned(bytes)));
-        if let Some(f) = fonts.families.get_mut(&FontFamily::Proportional) {
-            f.insert(0, "sistema".into());
-        }
+    fonts.font_data.insert("inter".into(), Arc::new(egui::FontData::from_static(platform::FONT_REGULAR)));
+    fonts.font_data.insert("inter-semi".into(), Arc::new(egui::FontData::from_static(platform::FONT_SEMIBOLD)));
+    if let Some(f) = fonts.families.get_mut(&FontFamily::Proportional) {
+        f.insert(0, "inter".into());
     }
     let mut bold_list = defaults;
-    if let Some(bytes) = platform::bold_font() {
-        fonts.font_data.insert("sistema-negrita".into(), Arc::new(egui::FontData::from_owned(bytes)));
-        bold_list.insert(0, "sistema-negrita".into());
-    }
+    bold_list.insert(0, "inter-semi".into());
     fonts.families.insert(bold(), bold_list);
     ctx.set_fonts(fonts);
 }
@@ -448,9 +445,7 @@ enum PreviewBg {
 
 /// Letra gruesa para el texto del marco del QR (la del sistema o una incluida).
 fn load_frame_font() -> ab_glyph::FontArc {
-    platform::bold_font()
-        .and_then(|b| ab_glyph::FontArc::try_from_vec(b).ok())
-        .unwrap_or_else(|| ab_glyph::FontArc::try_from_slice(epaint_default_fonts::UBUNTU_LIGHT).expect("fuente interna"))
+    ab_glyph::FontArc::try_from_slice(platform::FONT_BOLD).expect("letra incluida")
 }
 
 /// Sube una imagen como textura de egui.
@@ -1456,7 +1451,6 @@ impl QrApp {
             }
             egui::ScrollArea::vertical().id_salt(("cajon", self.tab as usize)).auto_shrink([false, false]).show(ui, |ui| {
                 ui.set_width(ui.available_width() - 2.0);
-                ui.spacing_mut().slider_width = (ui.available_width() - 138.0 - 28.0 - 84.0).clamp(70.0, 180.0);
                 self.options_body(ui);
             });
         });
@@ -2326,6 +2320,7 @@ const THIRD_PARTY: &[(&str, &str)] = &[
     ("rfd", "MIT"),
     ("arboard", "MIT / Apache-2.0"),
     ("sys-locale", "MIT / Apache-2.0"),
+    ("Inter", "SIL OFL 1.1"),
     ("Ubuntu / Hack / Noto Emoji", "UFL / MIT / OFL-1.1"),
 ];
 
@@ -2514,6 +2509,22 @@ fn gradient_rrect(painter: &egui::Painter, rect: egui::Rect, r: f32, top: Color3
 /// "pastilla" que se desliza. Se desplaza en horizontal si no cabe.
 fn segmented<T: Copy + PartialEq>(ui: &mut egui::Ui, id: &str, items: &[(T, &str)], current: &mut T) {
     let p = pal();
+    let total: f32 = items
+        .iter()
+        .map(|(_, l)| (ui.fonts(|f| f.layout_no_wrap(l.to_string(), FontId::proportional(13.5), Color32::WHITE).size().x) + 18.0).max(30.0) + 2.0)
+        .sum::<f32>()
+        + 8.0;
+    if total > ui.available_width() {
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing = Vec2::new(6.0, 6.0);
+            for (v, label) in items {
+                if pill(ui, label, *current == *v).clicked() {
+                    *current = *v;
+                }
+            }
+        });
+        return;
+    }
     egui::ScrollArea::horizontal().id_salt(id).show(ui, |ui| {
         egui::Frame::new().fill(p.field).corner_radius(12).inner_margin(egui::Margin::same(3)).show(ui, |ui| {
             ui.allocate_ui_with_layout(Vec2::new(ui.available_width(), 28.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
@@ -2621,10 +2632,19 @@ fn card(ui: &mut egui::Ui, title: &str, add: impl FnOnce(&mut egui::Ui)) {
 
 /// Una fila con un nombre y un control (normalmente un deslizador).
 fn slider_row(ui: &mut egui::Ui, label: &str, add: impl FnOnce(&mut egui::Ui) -> egui::Response) {
-    ui.horizontal(|ui| {
-        ui.add_sized([138.0, 20.0], egui::Label::new(RichText::new(label).color(pal().hint)).truncate());
-        add(ui);
-    });
+    if ui.available_width() < 420.0 {
+        // Pantallas estrechas: el nombre arriba y el deslizador a todo el ancho.
+        ui.label(RichText::new(label).small().color(pal().hint));
+        ui.scope(|ui| {
+            ui.spacing_mut().slider_width = (ui.available_width() - 80.0).max(80.0);
+            add(ui);
+        });
+    } else {
+        ui.horizontal(|ui| {
+            ui.add_sized([138.0, 20.0], egui::Label::new(RichText::new(label).color(pal().hint)).truncate());
+            add(ui);
+        });
+    }
 }
 
 fn hint(ui: &mut egui::Ui, text: &str) {
@@ -2638,9 +2658,13 @@ fn warn(ui: &mut egui::Ui, text: &str) {
 /// Rejilla de fichas con icono para elegir una opción.
 fn tile_picker<T: Copy + PartialEq>(ui: &mut egui::Ui, items: &[(T, egui::TextureId, &str)], current: &mut T) {
     let p = pal();
-    let tile = Vec2::new(80.0, 84.0);
+    // Tantas columnas como quepan (fichas de unos 80 puntos) y estiradas para llenar el ancho.
+    let gap = 8.0;
+    let avail = ui.available_width();
+    let cols = ((avail + gap) / (80.0 + gap)).floor().max(2.0);
+    let tile = Vec2::new(((avail - gap * (cols - 1.0)) / cols).floor(), 84.0);
     ui.horizontal_wrapped(|ui| {
-        ui.spacing_mut().item_spacing = Vec2::new(8.0, 8.0);
+        ui.spacing_mut().item_spacing = Vec2::new(gap, gap);
         for (v, tex, label) in items {
             let sel = *current == *v;
             let (rect, resp) = ui.allocate_exact_size(tile, egui::Sense::click());

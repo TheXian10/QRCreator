@@ -1265,7 +1265,7 @@ pub fn to_svg(scene: &Scene, logo: Option<&RgbaImage>, px_width: u32) -> String 
     }
     if let Some(t) = &scene.text {
         body.push_str(&format!(
-            "<text x=\"{}\" y=\"{}\" font-family=\"Segoe UI, Helvetica, Arial, sans-serif\" font-weight=\"700\" font-size=\"{}\" text-anchor=\"middle\" dominant-baseline=\"central\" fill=\"{}\" textLength=\"{}\" lengthAdjust=\"spacingAndGlyphs\">{}</text>\n",
+            "<text x=\"{}\" y=\"{}\" font-family=\"Inter, Segoe UI, Roboto, Helvetica, Arial, sans-serif\" font-weight=\"700\" font-size=\"{}\" text-anchor=\"middle\" dominant-baseline=\"central\" fill=\"{}\" textLength=\"{}\" lengthAdjust=\"spacingAndGlyphs\">{}</text>\n",
             f(t.cx),
             f(t.cy),
             f(t.size * 1.12),

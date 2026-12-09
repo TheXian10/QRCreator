@@ -1,3 +1,20 @@
+## Novedades de la versión 2.4.4 · What's new in 2.4.4
+
+- **Letras arregladas en Android**: se veían con rayas y trozos cortados porque la app
+  usaba la letra del sistema (Roboto en formato «variable»), que el motor de dibujo no
+  pinta bien. Ahora la app trae su propia letra (Inter) y se ve nítida e igual en todos los
+  sistemas, también en el texto del marco del QR.
+- **Más adaptable a cada pantalla**: las rejillas de formas llenan todo el ancho, los
+  selectores que no caben pasan a varias filas y los deslizadores ponen su nombre encima
+  en pantallas estrechas.
+
+---
+
+- **Android text fixed**: it looked striped and cut because the app used the system font
+  (variable Roboto). The app now ships its own font (Inter): sharp and identical everywhere.
+- **More responsive**: shape grids fill the width, selectors wrap when they don't fit and
+  sliders stack their label on narrow screens.
+
 ## Novedades de la versión 2.4.3 · What's new in 2.4.3
 
 - **Letras e imágenes nítidas**: la vista previa, las miniaturas y los iconos se dibujan

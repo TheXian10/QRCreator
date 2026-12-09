@@ -167,42 +167,16 @@ pub fn system_locale() -> String {
     sys_locale::get_locale().unwrap_or_else(|| "es".into())
 }
 
-/// Fuente (TTF/OTF) del sistema para la interfaz, si hay alguna conocida.
-pub fn ui_font() -> Option<Vec<u8>> {
-    const CANDIDATES: &[&str] = &[
-        // Windows
-        "C:\\Windows\\Fonts\\segoeui.ttf",
-        // macOS
-        "/System/Library/Fonts/Supplemental/Arial.ttf",
-        "/Library/Fonts/Arial.ttf",
-        // Android
-        "/system/fonts/Roboto-Regular.ttf",
-        // Linux
-        "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf",
-        "/usr/share/fonts/noto/NotoSans-Regular.ttf",
-        "/usr/share/fonts/google-noto/NotoSans-Regular.ttf",
-        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
-        "/usr/share/fonts/TTF/DejaVuSans.ttf",
-    ];
-    CANDIDATES.iter().find_map(|p| std::fs::read(p).ok())
-}
-
-/// Fuente gruesa (negrita) del sistema para el texto del marco del QR.
-pub fn bold_font() -> Option<Vec<u8>> {
-    const CANDIDATES: &[&str] = &[
-        "C:\\Windows\\Fonts\\segoeuib.ttf",
-        "C:\\Windows\\Fonts\\arialbd.ttf",
-        "/System/Library/Fonts/Supplemental/Arial Bold.ttf",
-        "/Library/Fonts/Arial Bold.ttf",
-        "/system/fonts/Roboto-Bold.ttf",
-        "/usr/share/fonts/truetype/noto/NotoSans-Bold.ttf",
-        "/usr/share/fonts/noto/NotoSans-Bold.ttf",
-        "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
-        "/usr/share/fonts/TTF/DejaVuSans-Bold.ttf",
-        "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
-    ];
-    CANDIDATES.iter().find_map(|p| std::fs::read(p).ok())
-}
+/// Letras de la interfaz, incluidas dentro del programa (Inter, licencia SIL OFL 1.1).
+///
+/// Antes se usaba la letra del sistema; en Android esa letra (Roboto) es «variable» y el
+/// motor de dibujo la pintaba con rayas y trozos cortados. Con una letra propia el texto se
+/// ve igual de nítido en todos los sistemas.
+pub const FONT_REGULAR: &[u8] = include_bytes!("../assets/fonts/Inter-Regular.ttf");
+/// Variante semigruesa para títulos y botones.
+pub const FONT_SEMIBOLD: &[u8] = include_bytes!("../assets/fonts/Inter-SemiBold.ttf");
+/// Variante gruesa para el texto del marco del QR.
+pub const FONT_BOLD: &[u8] = include_bytes!("../assets/fonts/Inter-Bold.ttf");
 
 // ───────────────────────────────────────────────────────────── zonas seguras (notch)
 
