@@ -1,6 +1,6 @@
 [package]
 name = "creador-qr"
-version = "2.2.0"
+version = "2.3.0"
 edition = "2021"
 description = "Crea códigos QR bonitos sin internet / Create beautiful QR codes offline"
 repository = "https://github.com/TheXian10/QRCreator"
@@ -110,7 +110,10 @@ copyright = "TheXian10"
 section = "graphics"
 priority = "optional"
 extended-description = "Crea códigos QR bonitos sin internet, con todas las reglas de la norma QR y muchas opciones de diseño."
-depends = "$auto"
+# Además de lo que detecta cargo-deb, las bibliotecas que el programa abre al arrancar
+# (ventanas X11/Wayland, teclado y OpenGL) y el portal para los cuadros de abrir/guardar.
+depends = "$auto, libxkbcommon0, libxkbcommon-x11-0, libwayland-client0, libwayland-egl1, libx11-6, libx11-xcb1, libxcursor1, libxi6, libxrender1, libegl1, libgl1, libdbus-1-3"
+recommends = "xdg-desktop-portal"
 assets = [
     ["target/release/creador-qr", "usr/bin/qr-creator", "755"],
     ["packaging/linux/qr-creator.desktop", "usr/share/applications/qr-creator.desktop", "644"],

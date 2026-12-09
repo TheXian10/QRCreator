@@ -60,8 +60,19 @@ git push origin v2.0.1
 ```
 
 GitHub Actions compila todo y publica la versión (`.github/workflows/release.yml`).
-Para que la app de Android se pueda actualizar sin desinstalarla, guarda tu clave de firma
-en los secretos del repositorio `ANDROID_KEYSTORE_BASE64` y `ANDROID_KEYSTORE_PASSWORD`.
+### Firma de la app de Android
+
+Android solo instala apps firmadas, y para **actualizar** una app sin desinstalarla, cada
+versión nueva tiene que estar firmada con **la misma clave**. Para que GitHub use siempre tu
+clave (a nombre de TheXian10):
+
+1. En GitHub, entra en *Settings → Secrets and variables → Actions → New repository secret*.
+2. Crea `ANDROID_KEYSTORE_BASE64` con el contenido del archivo `ANDROID_KEYSTORE_BASE64.txt`.
+3. Crea `ANDROID_KEYSTORE_PASSWORD` con el contenido de `ANDROID_KEYSTORE_PASSWORD.txt`.
+
+Esos archivos y la clave están en la carpeta `privado/`, que nunca se sube al repositorio.
+Guarda una copia de seguridad: si se pierde la clave, la app no se podrá actualizar.
+Sin esos secretos, GitHub firma cada versión con una clave temporal.
 
 ## Compilar desde el código
 

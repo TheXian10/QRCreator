@@ -1,3 +1,26 @@
+## Novedades de la versión 2.3 · What's new in 2.3
+
+- **Arreglado el APK de Android**: la versión anterior se publicó sin firma y Android decía
+  «el paquete no es válido». Ahora se firma siempre (firmas v1, v2 y v3, a nombre de
+  TheXian10) y se comprueba antes de publicarlo.
+- **Interfaz más moderna**: interruptores en lugar de casillas, selectores segmentados con
+  animación, botones con degradado, fichas con icono para el tipo de contenido y tarjetas
+  de la galería que se elevan al pasar el ratón.
+- **Instaladores revisados**: el paquete de Linux declara las bibliotecas que necesita, y
+  los de Mac e iPhone incluyen los datos que faltaban y se comprueban al crearse.
+
+Si tenías instalado el APK de una versión anterior y Android no deja actualizar,
+desinstálalo primero (las versiones antiguas estaban firmadas de otra manera).
+
+---
+
+- **Android APK fixed**: the previous one was published unsigned and Android said "package
+  is invalid". It is now always signed (v1, v2 and v3, as TheXian10) and verified first.
+- **More modern interface**: toggle switches, animated segmented controls, gradient
+  buttons, icon tiles for content types and gallery cards that lift on hover.
+- **Installers reviewed**: the Linux package declares its libraries, and the Mac and iPhone
+  packages include missing metadata and are checked when built.
+
 ## Novedades de la versión 2.2 · What's new in 2.2
 
 - **Interfaz renovada**: menú lateral animado, cabeceras con icono, barras de

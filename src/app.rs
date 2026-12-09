@@ -1036,24 +1036,16 @@ impl QrApp {
             return;
         }
         self.refresh_thumbs(ui.ctx());
-        if ui
-            .add(primary(&format!("✨ {}", tr("Sorpréndeme"))).min_size(Vec2::new(ui.available_width(), 38.0)))
+        if primary_btn(ui, true, &format!("✨  {}", tr("Sorpréndeme")), Vec2::new(ui.available_width(), 40.0))
             .on_hover_text(tr("Crea un diseño al azar que se pueda leer"))
             .clicked()
         {
             self.surprise();
         }
         ui.add_space(4.0);
-        ui.horizontal_wrapped(|ui| {
-            if pill(ui, tr("Todos"), self.gallery_cat.is_none()).clicked() {
-                self.gallery_cat = None;
-            }
-            for c in Cat::ALL {
-                if pill(ui, tr(c.label()), self.gallery_cat == Some(c)).clicked() {
-                    self.gallery_cat = Some(c);
-                }
-            }
-        });
+        let mut cats: Vec<(Option<Cat>, &str)> = vec![(None, tr("Todos"))];
+        cats.extend(Cat::ALL.iter().map(|c| (Some(*c), tr(c.label()))));
+        segmented(ui, "categorias", &cats, &mut self.gallery_cat);
         ui.add_space(6.0);
         let p = pal();
         let gap = 10.0;
@@ -1069,13 +1061,24 @@ impl QrApp {
             for (pos, (i, preset)) in shown.enumerate() {
                 let st = preset_style(preset);
                 let sel = self.style == st;
-                let (rect, resp) = ui.allocate_exact_size(Vec2::new(cell, cell + 24.0), egui::Sense::click());
+                let (slot, resp) = ui.allocate_exact_size(Vec2::new(cell, cell + 24.0), egui::Sense::click());
                 let hover = resp.hovered();
-                let painter = ui.painter_at(rect);
-                painter.rect_filled(rect, 12.0, if sel { p.sel_fill } else if hover { p.hover } else { p.field });
-                if sel || hover {
-                    painter.rect_stroke(rect, 12.0, Stroke::new(if sel { 2.0f32 } else { 1.0 }, ACCENT), egui::StrokeKind::Inside);
+                let lift = ui.ctx().animate_bool_with_time(egui::Id::new(("tarjeta", i)), hover, 0.12);
+                let rect = slot.translate(Vec2::new(0.0, -3.0 * lift));
+                let painter = ui.painter().with_clip_rect(slot.expand(8.0));
+                if lift > 0.0 {
+                    for k in 1..=3 {
+                        let f = k as f32;
+                        painter.rect_filled(rect.expand(f).translate(Vec2::new(0.0, 2.0 + f * 1.5)), 14.0 + f, p.shadow.gamma_multiply(0.25 * lift));
+                    }
                 }
+                painter.rect_filled(rect, 14.0, if sel { p.sel_fill } else { p.card });
+                painter.rect_stroke(
+                    rect,
+                    14.0,
+                    Stroke::new(if sel { 2.0f32 } else { 1.0 }, if sel { ACCENT } else if hover { ACCENT.gamma_multiply(0.6) } else { p.card_stroke }),
+                    egui::StrokeKind::Inside,
+                );
                 if let Some(tex) = self.thumbs.get(i) {
                     let ts = tex.size_vec2();
                     let room = Vec2::new(cell - 16.0, cell - 12.0);
@@ -1111,13 +1114,8 @@ impl QrApp {
 
     fn tab_content(&mut self, ui: &mut egui::Ui) {
         card(ui, tr("¿Qué quieres que abra el QR?"), |ui| {
-            ui.horizontal_wrapped(|ui| {
-                for k in Kind::ALL {
-                    if pill(ui, &format!("{} {}", k.icon(), tr(k.label())), self.content.kind == k).clicked() {
-                        self.content.kind = k;
-                    }
-                }
-            });
+            let items: Vec<(Kind, &str, &str)> = Kind::ALL.iter().map(|k| (*k, k.icon(), tr(k.label()))).collect();
+            icon_tiles(ui, &items, &mut self.content.kind);
         });
         let c = &mut self.content;
         card(ui, tr("Datos"), |ui| {
@@ -1147,7 +1145,7 @@ impl QrApp {
                     if c.wifi_sec != WifiSec::Open {
                         field(ui, tr("Contraseña"), &mut c.wifi_pass, "");
                     }
-                    ui.checkbox(&mut c.wifi_hidden, tr("Red oculta"));
+                    toggle(ui, &mut c.wifi_hidden, tr("Red oculta"));
                 }
                 Kind::Contact => {
                     field(ui, tr("Nombre"), &mut c.c_name, "");
@@ -1234,7 +1232,7 @@ impl QrApp {
             fill_editor(ui, "fg", &mut s.fg, false, &FG_SWATCHES);
         });
         card(ui, tr("Color de los ojos"), |ui| {
-            ui.checkbox(&mut s.eyes_custom, tr("Usar colores propios para los ojos"));
+            toggle(ui, &mut s.eyes_custom, tr("Usar colores propios para los ojos"));
             if s.eyes_custom {
                 ui.horizontal(|ui| {
                     ui.label(tr("Marco"));
@@ -1262,7 +1260,7 @@ impl QrApp {
         let mut remove = false;
         card(ui, tr("Logo en el centro"), |ui| {
             ui.horizontal_wrapped(|ui| {
-                ask = ui.add(primary(&format!("📂 {}", tr("Elegir imagen…")))).clicked();
+                ask = primary_btn(ui, true, &format!("📂  {}", tr("Elegir imagen…")), Vec2::new(0.0, 34.0)).clicked();
                 sample = ui.button(format!("⭐ {}", tr("Logo de ejemplo"))).clicked();
                 if self.logo.is_some() {
                     remove = ui.button(format!("✖ {}", tr("Quitar"))).clicked();
@@ -1322,11 +1320,11 @@ impl QrApp {
         }
         let s = &mut self.style;
         card(ui, tr("Tamaño y espacio"), |ui| {
-            ui.checkbox(&mut s.logo_round, tr("Recortar el logo en círculo"));
+            toggle(ui, &mut s.logo_round, tr("Recortar el logo en círculo"));
             slider_row(ui, tr("Tamaño"), |ui| {
                 ui.add(egui::Slider::new(&mut s.logo_size, 0.1..=0.35).custom_formatter(|v, _| format!("{:.0} %", v * 100.0)))
             });
-            ui.checkbox(&mut s.logo_clear, tr("Quitar los módulos que quedan debajo del logo"));
+            toggle(ui, &mut s.logo_clear, tr("Quitar los módulos que quedan debajo del logo"));
             slider_row(ui, tr("Espacio alrededor"), |ui| ui.add(egui::Slider::new(&mut s.logo_padding, 0.0..=3.0)));
         });
         card(ui, tr("Fondo del logo"), |ui| {
@@ -1412,10 +1410,10 @@ impl QrApp {
         let r = &mut self.rules;
         card(ui, tr("Corrección de errores"), |ui| {
             hint(ui, tr("Cuanto más alta, más daño o decoración aguanta el código, pero tendrá más cuadritos."));
-            for e in Ecc::ALL {
-                ui.radio_value(&mut r.ecc, e, tr(e.label()));
-            }
-            ui.checkbox(&mut r.boost_ecc, tr("Subirla automáticamente si cabe sin agrandar el código"));
+            let items: Vec<(Ecc, &str)> = Ecc::ALL.iter().map(|e| (*e, e.short())).collect();
+            segmented(ui, "correccion", &items, &mut r.ecc);
+            ui.label(RichText::new(tr(r.ecc.label())).color(ACCENT).strong());
+            toggle(ui, &mut r.boost_ecc, tr("Subirla automáticamente si cabe sin agrandar el código"));
         });
         card(ui, tr("Versión (tamaño)"), |ui| {
             hint(ui, tr("La versión 1 tiene 21×21 módulos y cada versión suma 4 (la 40 tiene 177×177). Se usa la más pequeña donde quepa el contenido."));
@@ -1427,16 +1425,10 @@ impl QrApp {
         });
         card(ui, tr("Patrón de máscara"), |ui| {
             hint(ui, tr("La norma prueba 8 máscaras y elige la que evita zonas confusas. Puedes fijar una a mano."));
-            ui.horizontal_wrapped(|ui| {
-                if pill(ui, tr("Automática"), r.mask.is_none()).clicked() {
-                    r.mask = None;
-                }
-                for m in 0..8u8 {
-                    if pill(ui, &m.to_string(), r.mask == Some(m)).clicked() {
-                        r.mask = Some(m);
-                    }
-                }
-            });
+            let names: Vec<String> = (0..8u8).map(|m| m.to_string()).collect();
+            let mut items: Vec<(Option<u8>, &str)> = vec![(None, tr("Automática"))];
+            items.extend((0..8u8).map(|m| (Some(m), names[m as usize].as_str())));
+            segmented(ui, "mascara", &items, &mut r.mask);
         });
         card(ui, tr("Modo de codificación"), |ui| {
             egui::ComboBox::from_id_salt("modo")
@@ -1447,7 +1439,7 @@ impl QrApp {
                         ui.selectable_value(&mut r.mode, m, tr(m.label()));
                     }
                 });
-            ui.checkbox(&mut r.eci_utf8, tr("Marcar el texto como UTF-8 (ECI 26) para tildes y emojis"))
+            toggle(ui, &mut r.eci_utf8, tr("Marcar el texto como UTF-8 (ECI 26) para tildes y emojis"))
                 .on_hover_text(tr("Ayuda a algunos lectores con caracteres especiales. Casi todos los móviles ya entienden UTF-8 sin esto."));
         });
         card(ui, tr("Zona silenciosa (margen)"), |ui| {
@@ -1474,12 +1466,14 @@ impl QrApp {
                 ui.label(RichText::new(trf("Se exportará a {0} × {1} px", &[&self.export_px, &h])).small().color(pal().hint));
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.spacing_mut().item_spacing.x = 4.0;
-                for (bg, name) in [(PreviewBg::Checker, tr("Cuadros")), (PreviewBg::Dark, tr("Oscuro")), (PreviewBg::Light, tr("Claro"))] {
-                    if small_pill(ui, name, self.preview_bg == bg).on_hover_text(tr("Fondo de la vista previa")).clicked() {
-                        self.preview_bg = bg;
-                    }
-                }
+                // Fondo sobre el que se ve la vista previa.
+                let items = [(PreviewBg::Light, tr("Claro")), (PreviewBg::Dark, tr("Oscuro")), (PreviewBg::Checker, tr("Cuadros"))];
+                ui.scope(|ui| {
+                    ui.set_max_width(260.0);
+                    segmented(ui, "fondo-vista", &items, &mut self.preview_bg);
+                })
+                .response
+                .on_hover_text(tr("Fondo de la vista previa"));
             });
         });
     }
@@ -1652,8 +1646,7 @@ impl QrApp {
                     }
                 });
             let mut buttons = |ui: &mut egui::Ui| {
-                if ui
-                    .add_enabled(ok, primary(&format!("⬇  {} {}", tr("Guardar"), self.export_format.name())).min_size(Vec2::new(150.0, 34.0)))
+                if primary_btn(ui, ok, &format!("⬇  {} {}", tr("Guardar"), self.export_format.name()), Vec2::new(156.0, 36.0))
                     .on_hover_text(format!("{} (Ctrl+S)", self.export_format.hint()))
                     .clicked()
                 {
@@ -2012,9 +2005,171 @@ fn icon_button(ui: &mut egui::Ui, icon: &str) -> egui::Response {
     ui.add(egui::Button::new(RichText::new(icon).size(16.0)).min_size(Vec2::splat(34.0)).corner_radius(10))
 }
 
-/// Botón principal (relleno con el color de acento).
-fn primary(text: &str) -> egui::Button<'static> {
-    egui::Button::new(RichText::new(text.to_string()).color(Color32::WHITE).strong()).fill(ACCENT).corner_radius(10)
+/// Interruptor moderno (en lugar de una casilla): una pastilla con un círculo que se desliza.
+fn toggle(ui: &mut egui::Ui, on: &mut bool, label: &str) -> egui::Response {
+    let p = pal();
+    let size = Vec2::new(38.0, 22.0);
+    let galley = ui.painter().layout(label.to_string(), FontId::proportional(14.0), p.text, ui.available_width() - size.x - 12.0);
+    let h = galley.size().y.max(size.y);
+    let (rect, mut resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), h + 4.0), egui::Sense::click());
+    if resp.clicked() {
+        *on = !*on;
+        resp.mark_changed();
+    }
+    let t = ui.ctx().animate_bool_with_time(resp.id, *on, 0.14);
+    let track = egui::Rect::from_min_size(egui::pos2(rect.left(), rect.center().y - size.y * 0.5), size);
+    let off_col = if DARK.load(Ordering::Relaxed) { Color32::from_rgb(70, 73, 92) } else { Color32::from_rgb(208, 210, 222) };
+    let col = lerp_col(off_col, ACCENT, t);
+    ui.painter().rect_filled(track, 11.0, col);
+    let knob_x = egui::lerp((track.left() + 11.0)..=(track.right() - 11.0), t);
+    ui.painter().circle_filled(egui::pos2(knob_x, track.center().y + 0.6), 8.5, Color32::from_black_alpha(30));
+    ui.painter().circle_filled(egui::pos2(knob_x, track.center().y), 8.5, Color32::WHITE);
+    let text_pos = egui::pos2(track.right() + 10.0, rect.center().y - galley.size().y * 0.5);
+    ui.painter().galley(text_pos, galley, p.text);
+    resp.on_hover_cursor(egui::CursorIcon::PointingHand)
+}
+
+/// Mezcla dos colores (t = 0 → `a`, t = 1 → `b`).
+fn lerp_col(a: Color32, b: Color32, t: f32) -> Color32 {
+    let m = |x: u8, y: u8| (x as f32 + (y as f32 - x as f32) * t).round() as u8;
+    Color32::from_rgba_unmultiplied(m(a.r(), b.r()), m(a.g(), b.g()), m(a.b(), b.b()), m(a.a(), b.a()))
+}
+
+/// Botón principal: color de acento con un brillo suave arriba, sombra de color al pasar el
+/// ratón y un ligero hundimiento al pulsarlo.
+fn primary_btn(ui: &mut egui::Ui, enabled: bool, text: &str, min: Vec2) -> egui::Response {
+    let galley = ui.painter().layout_no_wrap(text.to_string(), FontId::new(14.5, bold()), Color32::WHITE);
+    let size = Vec2::new(min.x.max(galley.size().x + 32.0), min.y.max(34.0));
+    let (rect, resp) = ui.allocate_exact_size(size, if enabled { egui::Sense::click() } else { egui::Sense::hover() });
+    let hov = ui.ctx().animate_bool_with_time(resp.id.with("h"), enabled && resp.hovered(), 0.12);
+    let rect = if resp.is_pointer_button_down_on() && enabled { rect.shrink(1.0) } else { rect };
+    let painter = ui.painter();
+    let base = if enabled { lerp_col(ACCENT, Color32::from_rgb(122, 108, 255), hov) } else { ACCENT.gamma_multiply(0.4) };
+    if enabled && hov > 0.0 {
+        for k in 1..=3 {
+            let f = k as f32;
+            painter.rect_filled(rect.expand(f).translate(Vec2::new(0.0, 2.0 + f)), 11.0 + f, ACCENT.gamma_multiply(0.10 * hov));
+        }
+    }
+    let top = lerp_col(base, Color32::WHITE, 0.10);
+    let bottom = lerp_col(base, Color32::BLACK, 0.08);
+    gradient_rrect(painter, rect, 10.0, top, bottom);
+    let pos = rect.center() - galley.size() * 0.5;
+    painter.galley(pos, galley, Color32::WHITE);
+    if enabled {
+        resp.on_hover_cursor(egui::CursorIcon::PointingHand)
+    } else {
+        resp
+    }
+}
+
+/// Rectángulo redondeado con un degradado vertical (de `top` a `bottom`) y borde suavizado.
+fn gradient_rrect(painter: &egui::Painter, rect: egui::Rect, r: f32, top: Color32, bottom: Color32) {
+    let r = r.min(rect.width() * 0.5).min(rect.height() * 0.5);
+    // Contorno: 4 esquinas de 8 segmentos.
+    let mut pts = Vec::with_capacity(36);
+    let corners = [
+        (egui::pos2(rect.right() - r, rect.top() + r), -90.0f32),
+        (egui::pos2(rect.right() - r, rect.bottom() - r), 0.0),
+        (egui::pos2(rect.left() + r, rect.bottom() - r), 90.0),
+        (egui::pos2(rect.left() + r, rect.top() + r), 180.0),
+    ];
+    for (c, a0) in corners {
+        for k in 0..=8 {
+            let a = (a0 + 90.0 * k as f32 / 8.0).to_radians();
+            pts.push(egui::pos2(c.x + r * a.cos(), c.y + r * a.sin()));
+        }
+    }
+    let col_at = |y: f32| lerp_col(top, bottom, ((y - rect.top()) / rect.height()).clamp(0.0, 1.0));
+    let mut mesh = egui::Mesh::default();
+    mesh.colored_vertex(rect.center(), col_at(rect.center().y));
+    for p in &pts {
+        mesh.colored_vertex(*p, col_at(p.y));
+    }
+    let n = pts.len() as u32;
+    for i in 0..n {
+        mesh.add_triangle(0, 1 + i, 1 + (i + 1) % n);
+    }
+    painter.add(egui::Shape::mesh(mesh));
+    // Borde fino del color medio para suavizar el contorno.
+    painter.add(egui::Shape::closed_line(pts, Stroke::new(1.0f32, lerp_col(top, bottom, 0.5))));
+}
+
+/// Control segmentado: una barra con opciones donde la elegida se resalta con una
+/// "pastilla" que se desliza. Se desplaza en horizontal si no cabe.
+fn segmented<T: Copy + PartialEq>(ui: &mut egui::Ui, id: &str, items: &[(T, &str)], current: &mut T) {
+    let p = pal();
+    egui::ScrollArea::horizontal().id_salt(id).show(ui, |ui| {
+        egui::Frame::new().fill(p.field).corner_radius(12).inner_margin(egui::Margin::same(3)).show(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 2.0;
+                let mut rects = Vec::with_capacity(items.len());
+                for (v, label) in items {
+                    let sel = *current == *v;
+                    let galley = ui.painter().layout_no_wrap(label.to_string(), FontId::proportional(13.5), p.text);
+                    let (r, resp) = ui.allocate_exact_size(Vec2::new((galley.size().x + 18.0).max(30.0), 28.0), egui::Sense::click());
+                    if resp.clicked() {
+                        *current = *v;
+                    }
+                    if resp.hovered() && !sel {
+                        ui.painter().rect_filled(r, 9.0, p.hover);
+                    }
+                    rects.push((r, galley, sel));
+                }
+                // Pastilla animada bajo la opción elegida.
+                if let Some(idx) = rects.iter().position(|x| x.2) {
+                    let target = rects[idx].0;
+                    let ctx = ui.ctx().clone();
+                    let x0 = ctx.animate_value_with_time(egui::Id::new((id, "x0")), target.left(), 0.15);
+                    let x1 = ctx.animate_value_with_time(egui::Id::new((id, "x1")), target.right(), 0.15);
+                    let pill = egui::Rect::from_min_max(egui::pos2(x0, target.top()), egui::pos2(x1, target.bottom()));
+                    ui.painter().rect_filled(pill.translate(Vec2::new(0.0, 1.0)), 9.0, Color32::from_black_alpha(14));
+                    ui.painter().rect_filled(pill, 9.0, p.card);
+                }
+                for (r, galley, sel) in rects {
+                    let col = if sel { ACCENT } else { p.hint };
+                    ui.painter().galley(r.center() - galley.size() * 0.5, galley, col);
+                }
+            });
+        });
+    });
+}
+
+/// Rejilla de fichas con un icono (de la letra de la interfaz) y un nombre debajo.
+fn icon_tiles<T: Copy + PartialEq>(ui: &mut egui::Ui, items: &[(T, &str, &str)], current: &mut T) {
+    let p = pal();
+    let gap = 8.0;
+    let avail = ui.available_width();
+    let cols = ((avail + gap) / 86.0).floor().clamp(3.0, 6.0) as usize;
+    let w = (avail - gap * (cols as f32 - 1.0)) / cols as f32;
+    egui::Grid::new(ui.next_auto_id()).spacing([gap, gap]).show(ui, |ui| {
+        for (n, (v, icon, label)) in items.iter().enumerate() {
+            let sel = *current == *v;
+            let (rect, resp) = ui.allocate_exact_size(Vec2::new(w, 64.0), egui::Sense::click());
+            let hov = ui.ctx().animate_bool_with_time(resp.id, resp.hovered() || sel, 0.12);
+            let painter = ui.painter();
+            painter.rect_filled(rect, 12.0, if sel { p.sel_fill } else { lerp_col(p.field, p.hover, hov) });
+            if sel {
+                painter.rect_stroke(rect, 12.0, Stroke::new(1.5f32, ACCENT), egui::StrokeKind::Inside);
+            }
+            let col = if sel { ACCENT } else { p.icon };
+            painter.text(rect.center() - Vec2::new(0.0, 9.0), egui::Align2::CENTER_CENTER, *icon, FontId::proportional(19.0), col);
+            let fit = (w - 8.0) / text_width(ui, label, 12.0).max(1.0);
+            painter.text(
+                rect.center() + Vec2::new(0.0, 16.0),
+                egui::Align2::CENTER_CENTER,
+                *label,
+                FontId::proportional((12.0 * fit.min(1.0)).max(9.5)),
+                if sel { ACCENT } else { p.hint },
+            );
+            if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+                *current = *v;
+            }
+            if (n + 1) % cols == 0 {
+                ui.end_row();
+            }
+        }
+    });
 }
 
 /// Botón "pastilla" que se puede elegir.
@@ -2060,19 +2215,6 @@ fn stat(ui: &mut egui::Ui, value: &str, label: &str) {
 fn vsep(ui: &mut egui::Ui) {
     let (r, _) = ui.allocate_exact_size(Vec2::new(1.0, 34.0), egui::Sense::hover());
     ui.painter().rect_filled(r, 0.0, pal().card_stroke);
-}
-
-/// Pastilla pequeña elegible (para la barra de la vista previa).
-fn small_pill(ui: &mut egui::Ui, text: &str, selected: bool) -> egui::Response {
-    let p = pal();
-    let txt = RichText::new(text).size(12.5).color(if selected { Color32::WHITE } else { p.hint });
-    ui.add(
-        egui::Button::new(txt)
-            .fill(if selected { ACCENT } else { p.field })
-            .stroke(Stroke::NONE)
-            .corner_radius(14)
-            .min_size(Vec2::new(0.0, 26.0)),
-    )
 }
 
 /// Tarjeta con título que agrupa unas opciones.

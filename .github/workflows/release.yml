@@ -80,6 +80,8 @@ jobs:
           cargo install cargo-deb --locked
           cargo deb --no-build --no-strip
           cp target/debian/*.deb "dist/QRCreator-$VERSION-Linux-amd64.deb"
+          dpkg-deb --info "dist/QRCreator-$VERSION-Linux-amd64.deb"
+          dpkg-deb --contents "dist/QRCreator-$VERSION-Linux-amd64.deb"
       - uses: actions/upload-artifact@v4
         with:
           name: linux
@@ -97,6 +99,8 @@ jobs:
       - name: Versión
         run: echo "VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
       - name: Compilar (Apple Silicon e Intel)
+        env:
+          MACOSX_DEPLOYMENT_TARGET: "11.0"
         run: |
           cargo build --release --bin creador-qr --target aarch64-apple-darwin
           cargo build --release --bin creador-qr --target x86_64-apple-darwin
@@ -118,6 +122,16 @@ jobs:
           codesign --force --deep -s - "$APP"
           ln -s /Applications dmg/Applications
           hdiutil create -volname "QR Creator" -srcfolder dmg -ov -format UDZO "dist/QRCreator-$VERSION-macOS.dmg"
+      - name: Comprobar la imagen de disco
+        run: |
+          DMG="dist/QRCreator-$VERSION-macOS.dmg"
+          hdiutil verify "$DMG"
+          MNT=$(mktemp -d)
+          hdiutil attach "$DMG" -nobrowse -readonly -mountpoint "$MNT"
+          plutil -lint "$MNT/QR Creator.app/Contents/Info.plist"
+          lipo -info "$MNT/QR Creator.app/Contents/MacOS/creador-qr"
+          codesign --verify --deep --strict --verbose=2 "$MNT/QR Creator.app"
+          hdiutil detach "$MNT"
       - uses: actions/upload-artifact@v4
         with:
           name: macos
@@ -157,19 +171,35 @@ jobs:
             PASS="qrcreator-$(openssl rand -hex 12)"
             keytool -genkeypair -keystore "$RUNNER_TEMP/release.keystore" -alias qrcreator \
               -keyalg RSA -keysize 2048 -validity 10000 \
-              -storepass "$PASS" -keypass "$PASS" -dname "CN=QR Creator"
+              -storepass "$PASS" -keypass "$PASS" -dname "CN=TheXian10, OU=QR Creator, O=TheXian10"
           fi
           echo "::add-mask::$PASS"
+          echo "KS_FILE=$RUNNER_TEMP/release.keystore" >> "$GITHUB_ENV"
+          echo "KS_PASSWORD=$PASS" >> "$GITHUB_ENV"
+          # cargo-apk también la usa para su propia firma.
           echo "CARGO_APK_RELEASE_KEYSTORE=$RUNNER_TEMP/release.keystore" >> "$GITHUB_ENV"
           echo "CARGO_APK_RELEASE_KEYSTORE_PASSWORD=$PASS" >> "$GITHUB_ENV"
       - name: Compilar APK
         run: |
           cargo install cargo-apk --locked
-          # Si la versión final no se puede firmar, se publica la de depuración.
-          cargo apk build --lib --release || cargo apk build --lib
+          # Si la firma de cargo-apk falla, el APK ya está creado: se firma en el paso siguiente.
+          cargo apk build --lib --release || true
+          APK=$(ls target/release/apk/*.apk | head -n1)
+          test -f "$APK" || { echo "::error::No se creó el APK"; exit 1; }
+          cp "$APK" "$RUNNER_TEMP/sin-firmar.apk"
+      # Android rechaza los APK sin firma («el paquete no es válido»). Se alinea y se firma
+      # siempre con apksigner (firmas v1, v2 y v3) y se comprueba antes de publicar.
+      - name: Firmar y comprobar el APK
+        run: |
+          BT="$ANDROID_HOME/build-tools/34.0.0"
           mkdir -p dist
-          APK=$(ls target/release/apk/*.apk target/debug/apk/*.apk 2>/dev/null | head -n1)
-          cp "$APK" "dist/QRCreator-$VERSION-Android.apk"
+          OUT="dist/QRCreator-$VERSION-Android.apk"
+          "$BT/zipalign" -f -p 4 "$RUNNER_TEMP/sin-firmar.apk" "$RUNNER_TEMP/alineado.apk"
+          "$BT/apksigner" sign --ks "$KS_FILE" --ks-pass "pass:$KS_PASSWORD" --key-pass "pass:$KS_PASSWORD" \
+            --v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled true \
+            --out "$OUT" "$RUNNER_TEMP/alineado.apk"
+          "$BT/zipalign" -c -p 4 "$OUT"
+          "$BT/apksigner" verify --verbose --min-sdk-version 24 "$OUT"
       - uses: actions/upload-artifact@v4
         with:
           name: android
@@ -187,6 +217,9 @@ jobs:
       - name: Versión
         run: echo "VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
       - name: Compilar
+        # La versión mínima del programa coincide con la de Info.plist (iOS 14).
+        env:
+          IPHONEOS_DEPLOYMENT_TARGET: "14.0"
         run: cargo build --release --target aarch64-apple-ios --bin creador-qr
       - name: Crear el .ipa (sin firmar)
         run: |
@@ -196,6 +229,8 @@ jobs:
           sed "s/__VERSION__/$VERSION/g" packaging/ios/Info.plist > "$APP/Info.plist"
           cp packaging/icons/ios/*.png "$APP/"
           printf 'APPL????' > "$APP/PkgInfo"
+          plutil -lint "$APP/Info.plist"
+          lipo -info "$APP/creador-qr"
           zip -qry "dist/QRCreator-$VERSION-iOS-sin-firmar.ipa" Payload
       - uses: actions/upload-artifact@v4
         with:
