@@ -196,7 +196,7 @@ jobs:
           OUT="dist/QRCreator-$VERSION-Android.apk"
           "$BT/zipalign" -f -p 4 "$RUNNER_TEMP/sin-firmar.apk" "$RUNNER_TEMP/alineado.apk"
           "$BT/apksigner" sign --ks "$KS_FILE" --ks-pass "pass:$KS_PASSWORD" --key-pass "pass:$KS_PASSWORD" \
-            --v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled true \
+            --v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled true --v4-signing-enabled false \
             --out "$OUT" "$RUNNER_TEMP/alineado.apk"
           "$BT/zipalign" -c -p 4 "$OUT"
           "$BT/apksigner" verify --verbose --min-sdk-version 24 "$OUT"
