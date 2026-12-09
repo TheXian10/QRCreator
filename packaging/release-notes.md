@@ -1,6 +1,23 @@
+## Novedades de la versión 2.4.3 · What's new in 2.4.3
+
+- **Letras e imágenes nítidas**: la vista previa, las miniaturas y los iconos se dibujan
+  ahora con los mismos píxeles que ocupan en la pantalla. Antes se reducían mucho y
+  aparecían líneas y bordes rotos, sobre todo en teléfonos.
+- **Ningún texto se pisa**: los nombres de pestañas, diseños, formas y tipos de contenido
+  se ajustan (o se acortan con «…») para no chocar con el de al lado, y la cabecera del
+  cajón recogido muestra un punto de color en lugar de un texto que no cabía.
+- **Barra superior del teléfono más baja**: deja solo el espacio del notch y la barra de
+  estado, sin margen de más.
+
+---
+
+- **Sharp text and images**: preview, thumbnails and icons are drawn at the exact pixels
+  they use on screen (they used to be heavily downscaled, causing lines and jagged edges).
+- **No overlapping text**: labels shrink or are shortened with "…" to fit.
+- **Slimmer phone top bar**: only the space needed for the notch and status bar.
+
 ## Novedades de la versión 2.4 · What's new in 2.4
 
-_2.4.2: mismas novedades de la 2.4, con todos los instaladores juntos (en la 2.4.0 y la 2.4.1 GitHub no tuvo máquinas Mac libres y faltó el de Mac o el de iPhone; ahora ambos se crean en la misma máquina)._
 
 - **Teléfono (Android e iPhone)**: la app respeta el notch, la barra de estado y la barra
   de gestos. Nueva organización como app de verdad: barra superior, vista previa fija,

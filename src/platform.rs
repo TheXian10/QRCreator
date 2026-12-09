@@ -255,8 +255,9 @@ pub fn safe_insets(screen: eframe::egui::Rect, ppp: f32) -> Insets {
         if r.right > r.left && r.bottom > r.top {
             let (w, h) = (screen.width() * ppp, screen.height() * ppp);
             let lim = |v: f32, max: f32| v.clamp(0.0, max * 0.45);
+            // Arriba basta con la barra de estado (con notch rara vez pasa de 48 puntos).
             return Insets {
-                top: lim(r.top as f32, h) / ppp,
+                top: (lim(r.top as f32, h) / ppp).min(48.0),
                 bottom: lim(h - r.bottom as f32, h) / ppp,
                 left: lim(r.left as f32, w) / ppp,
                 right: lim(w - r.right as f32, w) / ppp,

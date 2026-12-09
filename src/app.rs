@@ -323,6 +323,34 @@ struct Icons {
     logos: Vec<egui::TextureHandle>,
 }
 
+/// Dibuja todos los iconos de la interfaz con tantos píxeles como se ven en pantalla
+/// (`ppp` = píxeles por punto), para que salgan nítidos y sin bordes rotos.
+fn build_icons(ctx: &egui::Context, font: &ab_glyph::FontArc, ppp: f32) -> Icons {
+    let px = |pt: f32| ((pt * ppp).ceil() as u32).clamp(24, 256);
+    Icons {
+        modules: ModuleShape::ALL
+            .iter()
+            .enumerate()
+            .map(|(i, s)| to_texture(ctx, &format!("ico-mod-{i}"), &render::module_icon(*s, font, px(40.0))))
+            .collect(),
+        frames: EyeFrame::ALL
+            .iter()
+            .enumerate()
+            .map(|(i, s)| to_texture(ctx, &format!("ico-ojo-{i}"), &render::eye_frame_icon(*s, font, px(40.0))))
+            .collect(),
+        balls: EyeBall::ALL
+            .iter()
+            .enumerate()
+            .map(|(i, s)| to_texture(ctx, &format!("ico-centro-{i}"), &render::eye_ball_icon(*s, font, px(40.0))))
+            .collect(),
+        logos: render::LogoIcon::ALL
+            .iter()
+            .enumerate()
+            .map(|(i, s)| to_texture(ctx, &format!("ico-logo-{i}"), &render::logo_icon_preview(*s, font, px(34.0))))
+            .collect(),
+    }
+}
+
 /// Formatos en los que se puede guardar el QR.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum ExportFormat {
@@ -403,6 +431,10 @@ pub struct QrApp {
     style_tab: Tab,
     /// Distancia desde abajo a la que aparecen los avisos.
     toast_bottom: f32,
+    /// Densidad de píxeles con la que se dibujaron los iconos.
+    icons_ppp: f32,
+    /// Ancho en píxeles de las miniaturas de la galería (sigue al tamaño en pantalla).
+    thumb_px: u32,
 }
 
 /// Fondo de la vista previa: para ver cómo queda el QR sobre papel claro, sobre algo
@@ -460,28 +492,8 @@ impl QrApp {
         // Iconos de formas, marcos y centros de los ojos.
         let font = load_frame_font();
         let ctx = &cc.egui_ctx;
-        let icons = Icons {
-            modules: ModuleShape::ALL
-                .iter()
-                .enumerate()
-                .map(|(i, s)| to_texture(ctx, &format!("ico-mod-{i}"), &render::module_icon(*s, &font, 96)))
-                .collect(),
-            frames: EyeFrame::ALL
-                .iter()
-                .enumerate()
-                .map(|(i, s)| to_texture(ctx, &format!("ico-ojo-{i}"), &render::eye_frame_icon(*s, &font, 96)))
-                .collect(),
-            balls: EyeBall::ALL
-                .iter()
-                .enumerate()
-                .map(|(i, s)| to_texture(ctx, &format!("ico-centro-{i}"), &render::eye_ball_icon(*s, &font, 96)))
-                .collect(),
-            logos: render::LogoIcon::ALL
-                .iter()
-                .enumerate()
-                .map(|(i, s)| to_texture(ctx, &format!("ico-logo-{i}"), &render::logo_icon_preview(*s, &font, 96)))
-                .collect(),
-        };
+        let icons_ppp = cc.egui_ctx.pixels_per_point();
+        let icons = build_icons(ctx, &font, icons_ppp);
 
         // `--pestana <n>` abre directamente una sección (útil para las capturas de prueba).
         let tab = if has("--galeria") {
@@ -534,6 +546,8 @@ impl QrApp {
             sheet_frac: 0.58,
             style_tab: Tab::Shapes,
             toast_bottom: 48.0,
+            icons_ppp,
+            thumb_px: 240,
         }
     }
 
@@ -861,7 +875,7 @@ impl QrApp {
     /// Dibuja una miniatura de cada diseño de la galería con el contenido actual.
     fn refresh_thumbs(&mut self, ctx: &egui::Context) {
         let Ok(q) = &self.qr else { return };
-        let key = (self.payload.clone(), self.rules.clone(), self.logo_gen, i18n::lang());
+        let key = (self.payload.clone(), self.rules.clone(), self.logo_gen + ((self.thumb_px as u64) << 40), i18n::lang());
         if self.thumbs_key.as_ref() == Some(&key) && self.thumbs.len() == PRESETS.len() {
             return;
         }
@@ -872,14 +886,14 @@ impl QrApp {
             .collect();
         let threads = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1).clamp(1, 8);
         let mut images: Vec<Option<RgbaImage>> = vec![None; scenes.len()];
-        let (logo, font) = (self.logo.as_ref(), &self.font);
+        let (logo, font, thumb_px) = (self.logo.as_ref(), &self.font, self.thumb_px);
         std::thread::scope(|sc| {
             for (t, chunk) in images.chunks_mut(scenes.len().div_ceil(threads)).enumerate() {
                 let scenes = &scenes;
                 sc.spawn(move || {
                     let first = t * scenes.len().div_ceil(threads);
                     for (k, slot) in chunk.iter_mut().enumerate() {
-                        *slot = Some(render::rasterize(&scenes[first + k], logo, font, 240));
+                        *slot = Some(render::rasterize(&scenes[first + k], logo, font, thumb_px));
                     }
                 });
             }
@@ -924,13 +938,7 @@ impl QrApp {
                 }
                 let col = if sel { ACCENT } else { p.icon };
                 painter.text(rect.center() - Vec2::new(0.0, 9.0), egui::Align2::CENTER_CENTER, t.icon(), FontId::proportional(20.0), col);
-                painter.text(
-                    rect.center() + Vec2::new(0.0, 15.0),
-                    egui::Align2::CENTER_CENTER,
-                    t.label(),
-                    FontId::proportional(11.5),
-                    if sel { ACCENT } else { p.hint },
-                );
+                fit_label(painter, rect.center() + Vec2::new(0.0, 15.0), t.label(), 11.5, FontFamily::Proportional, if sel { ACCENT } else { p.hint }, rect.width() - 8.0);
                 if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
                     self.tab = t;
                 }
@@ -1246,8 +1254,8 @@ impl QrApp {
     /// Barra superior del teléfono: logotipo, título, deshacer/rehacer y menú.
     fn app_bar(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
-            app_logo(ui, 30.0);
-            ui.label(RichText::new(tr("Creador de QR")).family(bold()).size(17.0));
+            app_logo(ui, 26.0);
+            ui.label(RichText::new(tr("Creador de QR")).family(bold()).size(16.0));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = 4.0;
                 ui.menu_button(RichText::new("☰").size(18.0), |ui| {
@@ -1333,12 +1341,14 @@ impl QrApp {
                 }
                 let col = if sel { ACCENT } else { p.icon };
                 ui.painter().text(icon_c, egui::Align2::CENTER_CENTER, icon, FontId::proportional(19.0), col);
-                ui.painter().text(
+                fit_label(
+                    ui.painter(),
                     rect.center() + Vec2::new(0.0, 17.0),
-                    egui::Align2::CENTER_CENTER,
                     label,
-                    FontId::new(11.5, if sel { bold() } else { FontFamily::Proportional }),
+                    11.5,
+                    if sel { bold() } else { FontFamily::Proportional },
                     if sel { ACCENT } else { p.hint },
+                    rect.width() - 6.0,
                 );
                 if resp.clicked() {
                     if sel && self.sheet_open {
@@ -1423,9 +1433,12 @@ impl QrApp {
                         if primary_btn(ui, self.qr.is_ok(), &format!("⬇ {}", tr("Guardar")), Vec2::new(0.0, 32.0)).clicked() {
                             self.save_current();
                         }
-                        let (txt, col, _) = self.check_status();
+                        let (txt, col, tip) = self.check_status();
                         if !txt.is_empty() {
-                            ui.label(RichText::new(txt).small().color(col));
+                            let (r, resp) = ui.allocate_exact_size(Vec2::splat(18.0), egui::Sense::hover());
+                            ui.painter().circle_filled(r.center(), 7.0, col.gamma_multiply(0.25));
+                            ui.painter().circle_filled(r.center(), 4.0, col);
+                            resp.on_hover_text(format!("{txt}\n{tip}"));
                         }
                     }
                 });
@@ -1474,6 +1487,12 @@ impl QrApp {
         let avail = ui.available_width();
         let cols = ((avail + gap) / 118.0).floor().max(2.0) as usize;
         let cell = (avail - gap * (cols as f32 - 1.0)) / cols as f32;
+        // Miniaturas con tantos píxeles como se ven (en pasos de 16 para no rehacerlas siempre).
+        let want = ((((cell - 16.0) * ui.ctx().pixels_per_point()) / 16.0).ceil() * 16.0).clamp(96.0, 480.0) as u32;
+        if want != self.thumb_px {
+            self.thumb_px = want;
+            self.refresh_thumbs(ui.ctx());
+        }
         let mut chosen = None;
         egui::Grid::new("galeria").spacing([gap, gap]).show(ui, |ui| {
             let shown = PRESETS
@@ -1508,13 +1527,7 @@ impl QrApp {
                     let r = egui::Rect::from_center_size(egui::pos2(rect.center().x, rect.top() + 8.0 + room.y * 0.5), ts * k);
                     painter.image(tex.id(), r, full_uv(), Color32::WHITE);
                 }
-                painter.text(
-                    egui::pos2(rect.center().x, rect.bottom() - 13.0),
-                    egui::Align2::CENTER_CENTER,
-                    tr(preset.name),
-                    FontId::proportional(13.0),
-                    if sel { ACCENT } else { p.text },
-                );
+                fit_label(&painter, egui::pos2(rect.center().x, rect.bottom() - 13.0), tr(preset.name), 13.0, FontFamily::Proportional, if sel { ACCENT } else { p.text }, rect.width() - 10.0);
                 if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
                     chosen = Some(st);
                 }
@@ -1927,7 +1940,7 @@ impl QrApp {
                 let img_rect = egui::Rect::from_center_size(rect.center(), Vec2::new(dw, dw * aspect));
                 // Se pide una vista previa con tantos píxeles como se ven (en pasos, para
                 // no redibujar con cada pequeño cambio de tamaño de la ventana).
-                let want = ((dw * ui.ctx().pixels_per_point() / 160.0).ceil() * 160.0).clamp(480.0, 1760.0) as u32;
+                let want = ((dw * ui.ctx().pixels_per_point() / 32.0).ceil() * 32.0).clamp(128.0, 2048.0) as u32;
                 if want != self.preview_px {
                     self.preview_px = want;
                     ui.ctx().request_repaint();
@@ -2168,6 +2181,12 @@ impl QrApp {
 impl eframe::App for QrApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.shortcuts(ctx);
+        // Si cambia la densidad de la pantalla (otro monitor, el teléfono al arrancar), los
+        // iconos se vuelven a dibujar a su tamaño real.
+        if (ctx.pixels_per_point() - self.icons_ppp).abs() > 0.01 {
+            self.icons_ppp = ctx.pixels_per_point();
+            self.icons = build_icons(ctx, &self.font, self.icons_ppp);
+        }
         self.refresh(ctx);
         self.run_check(ctx);
         // En Android el teclado en pantalla se abre al escribir en un campo de texto.
@@ -2185,8 +2204,8 @@ impl eframe::App for QrApp {
                 .frame(egui::Frame::new().fill(p.panel).inner_margin(egui::Margin {
                     left: m(12.0 + ins.left),
                     right: m(8.0 + ins.right),
-                    top: m(6.0 + ins.top),
-                    bottom: 6,
+                    top: m(2.0 + ins.top),
+                    bottom: 3,
                 }))
                 .show(ctx, |ui| self.app_bar(ui));
             let nav = egui::TopBottomPanel::bottom("navegacion")
@@ -2332,6 +2351,25 @@ fn chevron_button(ui: &mut egui::Ui, up: bool) -> egui::Response {
     let pts = vec![c + Vec2::new(-w, dy), c + Vec2::new(0.0, -dy), c + Vec2::new(w, dy)];
     ui.painter().add(egui::Shape::line(pts, Stroke::new(2.0f32, p.text)));
     resp.on_hover_cursor(egui::CursorIcon::PointingHand)
+}
+
+/// Pinta un texto centrado en `center` que nunca ocupa más de `max_w` de ancho: primero
+/// reduce la letra (hasta 8,5 puntos) y, si aún no cabe, lo corta con «…».
+fn fit_label(painter: &egui::Painter, center: egui::Pos2, text: &str, size: f32, family: FontFamily, color: Color32, max_w: f32) {
+    let max_w = max_w.max(10.0);
+    let lay = |t: String, sz: f32| painter.layout_no_wrap(t, FontId::new(sz, family.clone()), color);
+    let mut galley = lay(text.to_string(), size);
+    if galley.size().x > max_w {
+        let sz = (size * max_w / galley.size().x).max(8.5);
+        galley = lay(text.to_string(), sz);
+        let mut chars: Vec<char> = text.chars().collect();
+        while galley.size().x > max_w && chars.len() > 1 {
+            chars.pop();
+            galley = lay(format!("{}…", chars.iter().collect::<String>().trim_end()), sz);
+        }
+    }
+    let pos = center - galley.size() * 0.5;
+    painter.galley(egui::pos2(pos.x.round(), pos.y.round()), galley, color);
 }
 
 /// Coordenadas de textura completas (0,0)–(1,1).
@@ -2531,14 +2569,7 @@ fn icon_tiles<T: Copy + PartialEq>(ui: &mut egui::Ui, items: &[(T, &str, &str)],
             }
             let col = if sel { ACCENT } else { p.icon };
             painter.text(rect.center() - Vec2::new(0.0, 9.0), egui::Align2::CENTER_CENTER, *icon, FontId::proportional(19.0), col);
-            let fit = (w - 8.0) / text_width(ui, label, 12.0).max(1.0);
-            painter.text(
-                rect.center() + Vec2::new(0.0, 16.0),
-                egui::Align2::CENTER_CENTER,
-                *label,
-                FontId::proportional((12.0 * fit.min(1.0)).max(9.5)),
-                if sel { ACCENT } else { p.hint },
-            );
+            fit_label(painter, rect.center() + Vec2::new(0.0, 16.0), label, 12.0, FontFamily::Proportional, if sel { ACCENT } else { p.hint }, w - 8.0);
             if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
                 *current = *v;
             }
@@ -2604,11 +2635,6 @@ fn warn(ui: &mut egui::Ui, text: &str) {
     ui.label(RichText::new(format!("⚠ {text}")).color(pal().warn));
 }
 
-/// Ancho que ocupa un texto de una línea.
-fn text_width(ui: &egui::Ui, text: &str, size: f32) -> f32 {
-    ui.fonts(|f| f.layout_no_wrap(text.to_string(), FontId::proportional(size), Color32::WHITE).size().x)
-}
-
 /// Rejilla de fichas con icono para elegir una opción.
 fn tile_picker<T: Copy + PartialEq>(ui: &mut egui::Ui, items: &[(T, egui::TextureId, &str)], current: &mut T) {
     let p = pal();
@@ -2626,11 +2652,7 @@ fn tile_picker<T: Copy + PartialEq>(ui: &mut egui::Ui, items: &[(T, egui::Textur
             }
             let icon = egui::Rect::from_center_size(egui::pos2(rect.center().x, rect.top() + 32.0), Vec2::splat(40.0));
             painter.image(*tex, icon, full_uv(), if sel { ACCENT } else { p.icon });
-            let fit = (tile.x - 8.0) / text_width(ui, label, 11.5).max(1.0);
-            let size = (11.5 * fit.min(1.0)).max(9.0);
-            let galley = painter.layout_no_wrap(label.to_string(), FontId::proportional(size), if sel { ACCENT } else { p.hint });
-            let pos = egui::pos2(rect.center().x - galley.size().x * 0.5, rect.bottom() - 8.0 - galley.size().y);
-            painter.galley(pos, galley, p.hint);
+            fit_label(painter, egui::pos2(rect.center().x, rect.bottom() - 15.0), label, 11.5, FontFamily::Proportional, if sel { ACCENT } else { p.hint }, tile.x - 8.0);
             if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
                 *current = *v;
             }
