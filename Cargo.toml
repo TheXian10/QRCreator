@@ -1,10 +1,12 @@
 [package]
 name = "creador-qr"
-version = "2.3.0"
+version = "2.4.0"
 edition = "2021"
 description = "Crea códigos QR bonitos sin internet / Create beautiful QR codes offline"
 repository = "https://github.com/TheXian10/QRCreator"
 readme = "README.md"
+license = "MIT"
+authors = ["TheXian10"]
 keywords = ["qr", "qrcode", "egui", "generator"]
 categories = ["graphics", "gui"]
 
@@ -106,7 +108,8 @@ category = "public.app-category.graphics-design"
 [package.metadata.deb]
 name = "qr-creator"
 maintainer = "TheXian10 <TheXian10@users.noreply.github.com>"
-copyright = "TheXian10"
+copyright = "2026, TheXian10"
+license-file = ["LICENSE", "0"]
 section = "graphics"
 priority = "optional"
 extended-description = "Crea códigos QR bonitos sin internet, con todas las reglas de la norma QR y muchas opciones de diseño."
@@ -118,4 +121,5 @@ assets = [
     ["target/release/creador-qr", "usr/bin/qr-creator", "755"],
     ["packaging/linux/qr-creator.desktop", "usr/share/applications/qr-creator.desktop", "644"],
     ["packaging/icons/icon.png", "usr/share/pixmaps/qr-creator.png", "644"],
+    ["THIRD-PARTY.md", "usr/share/doc/qr-creator/THIRD-PARTY.md", "644"],
 ]

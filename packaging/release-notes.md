@@ -1,3 +1,27 @@
+## Novedades de la versión 2.4 · What's new in 2.4
+
+- **Teléfono (Android e iPhone)**: la app respeta el notch, la barra de estado y la barra
+  de gestos. Nueva organización como app de verdad: barra superior, vista previa fija,
+  barra de pestañas abajo (Diseños, Contenido, Estilo, Reglas, Guardar) y un cajón
+  deslizable con las opciones, que se sube, se baja o se recoge con el dedo. En Android
+  se abre el teclado al tocar un campo de texto.
+- **Escritorio (Windows, Mac, Linux)**: barra de menús (Archivo, Editar, Ver, Ayuda),
+  panel de propiedades a la derecha (exportar, lectura y datos del código) y barra de
+  estado abajo.
+- **Licencia**: el programa se publica con licencia MIT a nombre de TheXian10. La licencia
+  y la lista de componentes de terceros van dentro de todos los paquetes (también en la
+  app de iPhone y en el instalador de Windows) y en «Acerca de».
+
+---
+
+- **Phone (Android and iPhone)**: respects the notch, status bar and gesture bar. New
+  real-app layout: top bar, fixed preview, bottom tab bar and a draggable options sheet.
+  On Android the keyboard opens when you tap a text field.
+- **Desktop**: menu bar (File, Edit, View, Help), properties panel on the right and a
+  status bar at the bottom.
+- **License**: MIT, by TheXian10, included in every package (iPhone app and Windows
+  installer too) and in About.
+
 ## Novedades de la versión 2.3 · What's new in 2.3
 
 - **Arreglado el APK de Android**: la versión anterior se publicó sin firma y Android decía

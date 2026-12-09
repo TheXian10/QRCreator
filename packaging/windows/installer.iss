@@ -4,7 +4,7 @@
 ; Las rutas son relativas a esta carpeta.
 
 #ifndef AppVersion
-  #define AppVersion "2.3.0"
+  #define AppVersion "2.4.0"
 #endif
 
 [Setup]
@@ -25,6 +25,8 @@ PrivilegesRequiredOverridesAllowed=dialog
 OutputDir=..\..\dist
 OutputBaseFilename=QRCreator-{#AppVersion}-Windows-Instalador
 SetupIconFile=..\icons\icon.ico
+LicenseFile=..\..\LICENSE
+AppCopyright=Copyright (c) 2026 TheXian10
 UninstallDisplayIcon={app}\icon.ico
 Compression=lzma2/max
 SolidCompression=yes
@@ -44,6 +46,8 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 [Files]
 Source: "..\..\target\release\creador-qr.exe"; DestDir: "{app}"; DestName: "QRCreator.exe"; Flags: ignoreversion
 Source: "..\icons\icon.ico"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\..\LICENSE"; DestDir: "{app}"; DestName: "LICENSE.txt"; Flags: ignoreversion
+Source: "..\..\THIRD-PARTY.md"; DestDir: "{app}"; DestName: "THIRD-PARTY.txt"; Flags: ignoreversion
 
 [Icons]
 Name: "{autoprograms}\QR Creator"; Filename: "{app}\QRCreator.exe"; IconFilename: "{app}\icon.ico"

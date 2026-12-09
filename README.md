@@ -124,6 +124,11 @@ Apple, por ejemplo con [`cargo-bundle`](https://github.com/burtonageo/cargo-bund
 [`xbuild`](https://github.com/rust-mobile/xbuild). Los archivos se guardan en la carpeta
 *Documentos* de la app (visible en la app Archivos si activas `UIFileSharingEnabled`).
 
+## Licencia
+
+Licencia **MIT** © 2026 TheXian10 (archivo `LICENSE`). Los componentes de terceros y sus
+licencias están en `THIRD-PARTY.md`.
+
 ## Cómo está organizado el código
 
 | Archivo | Qué hace |

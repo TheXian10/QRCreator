@@ -41,6 +41,11 @@ pub fn run() -> eframe::Result<()> {
         return Ok(());
     }
 
+    // `--movil`: interfaz de teléfono con márgenes de notch simulados (para probar).
+    if args.iter().any(|a| a == "--movil") {
+        platform::simulate_insets(platform::Insets { top: 47.0, bottom: 34.0, left: 0.0, right: 0.0 });
+    }
+
     let shot = args
         .iter()
         .position(|a| a == "--screenshot")
@@ -107,6 +112,7 @@ fn android_main(app: winit::platform::android::activity::AndroidApp) {
     if let Some(p) = app.external_data_path().or_else(|| app.internal_data_path()) {
         platform::set_data_dir(p);
     }
+    platform::set_android_app(app.clone());
     let options = eframe::NativeOptions { android_app: Some(app), ..Default::default() };
     let _ = eframe::run_native(
         "QR Creator",

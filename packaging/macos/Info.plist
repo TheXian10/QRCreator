@@ -19,6 +19,8 @@
     <string>__VERSION__</string>
     <key>CFBundleVersion</key>
     <string>__VERSION__</string>
+    <key>NSHumanReadableCopyright</key>
+    <string>Copyright (c) 2026 TheXian10. Licencia MIT.</string>
     <key>CFBundleInfoDictionaryVersion</key>
     <string>6.0</string>
     <key>CFBundleDevelopmentRegion</key>

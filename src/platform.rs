@@ -203,3 +203,92 @@ pub fn bold_font() -> Option<Vec<u8>> {
     ];
     CANDIDATES.iter().find_map(|p| std::fs::read(p).ok())
 }
+
+// ───────────────────────────────────────────────────────────── zonas seguras (notch)
+
+/// Márgenes, en puntos, que la interfaz debe dejar libres en cada borde de la pantalla
+/// para no quedar debajo del notch, la barra de estado o la barra de gestos.
+#[derive(Clone, Copy, Default, Debug, PartialEq)]
+pub struct Insets {
+    pub top: f32,
+    pub bottom: f32,
+    pub left: f32,
+    pub right: f32,
+}
+
+/// Márgenes simulados (con `--movil`) para probar en el escritorio cómo se ve en un teléfono.
+static SIMULATED: OnceLock<Insets> = OnceLock::new();
+
+/// Fija unos márgenes simulados (solo la primera llamada cuenta).
+pub fn simulate_insets(i: Insets) {
+    let _ = SIMULATED.set(i);
+}
+
+/// `true` si hay que usar la interfaz de teléfono aunque la ventana sea grande.
+pub fn phone_mode() -> bool {
+    IS_MOBILE || SIMULATED.get().is_some()
+}
+
+#[cfg(target_os = "android")]
+static ANDROID_APP: OnceLock<winit::platform::android::activity::AndroidApp> = OnceLock::new();
+
+/// Guarda la app de Android para poder preguntarle la zona visible y abrir el teclado.
+#[cfg(target_os = "android")]
+pub fn set_android_app(app: winit::platform::android::activity::AndroidApp) {
+    let _ = ANDROID_APP.set(app);
+}
+
+/// Márgenes seguros de la pantalla `screen` (en puntos; `ppp` = píxeles por punto).
+///
+/// - Android: se calculan con la zona visible que da el sistema (sin barra de estado,
+///   barra de navegación ni teclado en pantalla).
+/// - iOS: valores de los iPhone con notch o Dynamic Island (arriba 47, abajo 34 en
+///   vertical; a los lados 47 en horizontal).
+pub fn safe_insets(screen: eframe::egui::Rect, ppp: f32) -> Insets {
+    let _ = ppp;
+    if let Some(s) = SIMULATED.get() {
+        return *s;
+    }
+    #[cfg(target_os = "android")]
+    if let Some(app) = ANDROID_APP.get() {
+        let r = app.content_rect();
+        if r.right > r.left && r.bottom > r.top {
+            let (w, h) = (screen.width() * ppp, screen.height() * ppp);
+            let lim = |v: f32, max: f32| v.clamp(0.0, max * 0.45);
+            return Insets {
+                top: lim(r.top as f32, h) / ppp,
+                bottom: lim(h - r.bottom as f32, h) / ppp,
+                left: lim(r.left as f32, w) / ppp,
+                right: lim(w - r.right as f32, w) / ppp,
+            };
+        }
+    }
+    if cfg!(target_os = "ios") {
+        return if screen.width() > screen.height() {
+            Insets { top: 0.0, bottom: 21.0, left: 47.0, right: 47.0 }
+        } else {
+            Insets { top: 47.0, bottom: 34.0, left: 0.0, right: 0.0 }
+        };
+    }
+    let _ = screen;
+    Insets::default()
+}
+
+/// En Android, abre o cierra el teclado en pantalla (egui no lo hace solo allí).
+pub fn set_soft_keyboard(show: bool) {
+    #[cfg(target_os = "android")]
+    {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        static SHOWN: AtomicBool = AtomicBool::new(false);
+        if SHOWN.swap(show, Ordering::Relaxed) != show {
+            if let Some(app) = ANDROID_APP.get() {
+                if show {
+                    app.show_soft_input(true);
+                } else {
+                    app.hide_soft_input(true);
+                }
+            }
+        }
+    }
+    let _ = show;
+}

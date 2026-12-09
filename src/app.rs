@@ -31,7 +31,7 @@ const PREVIEW_PX: u32 = 720;
 /// Color principal de la interfaz (violeta azulado).
 const ACCENT: Color32 = Color32::from_rgb(99, 91, 255);
 /// Por debajo de este ancho (en puntos) se usa la distribución de una columna.
-const COMPACT_WIDTH: f32 = 860.0;
+const COMPACT_WIDTH: f32 = 900.0;
 
 // ───────────────────────────────────────────────────────────── tema claro / oscuro
 
@@ -248,6 +248,8 @@ enum Tab {
     Logo,
     Frame,
     Rules,
+    /// Exportar y datos del código (sección del teléfono; en el escritorio es el panel derecho).
+    Export,
 }
 
 impl Tab {
@@ -261,6 +263,7 @@ impl Tab {
             Tab::Logo => "🖼",
             Tab::Frame => "🏷",
             Tab::Rules => "⚙",
+            Tab::Export => "⬇",
         }
     }
     fn label(self) -> &'static str {
@@ -272,6 +275,7 @@ impl Tab {
             Tab::Logo => tr("Logo"),
             Tab::Frame => tr("Marco"),
             Tab::Rules => tr("Reglas"),
+            Tab::Export => tr("Guardar"),
         }
     }
     fn subtitle(self) -> &'static str {
@@ -283,6 +287,7 @@ impl Tab {
             Tab::Logo => tr("Tu imagen en el centro del código"),
             Tab::Frame => tr("Una etiqueta que invite a escanear"),
             Tab::Rules => tr("Ajustes técnicos de la norma QR"),
+            Tab::Export => tr("Descarga o comparte tu código"),
         }
     }
 }
@@ -391,6 +396,13 @@ pub struct QrApp {
     show_about: bool,
     /// Icono de la app (para «Acerca de»).
     app_icon: egui::TextureHandle,
+    /// Teléfono: el cajón de opciones está abierto y qué parte de la pantalla ocupa.
+    sheet_open: bool,
+    sheet_frac: f32,
+    /// Teléfono: la última parte de «Estilo» que se abrió.
+    style_tab: Tab,
+    /// Distancia desde abajo a la que aparecen los avisos.
+    toast_bottom: f32,
 }
 
 /// Fondo de la vista previa: para ver cómo queda el QR sobre papel claro, sobre algo
@@ -479,7 +491,7 @@ impl QrApp {
                 .position(|a| a == "--pestana")
                 .and_then(|i| args.get(i + 1))
                 .and_then(|n| n.parse::<usize>().ok())
-                .and_then(|n| Tab::ALL.get(n).copied())
+                .and_then(|n| if n == 7 { Some(Tab::Export) } else { Tab::ALL.get(n).copied() })
                 .unwrap_or(Tab::Content)
         };
         let style = preset_style(&PRESETS[1]);
@@ -518,6 +530,10 @@ impl QrApp {
             preview_bg: PreviewBg::Light,
             show_about: has("--acerca"),
             app_icon: to_texture(&cc.egui_ctx, "icono-app", &render::app_icon(128)),
+            sheet_open: true,
+            sheet_frac: 0.58,
+            style_tab: Tab::Shapes,
+            toast_bottom: 48.0,
         }
     }
 
@@ -878,73 +894,6 @@ impl QrApp {
 
     // ─────────────────────────────────────────────────── barra superior y navegación
 
-    fn top_bar(&mut self, ui: &mut egui::Ui, compact: bool) {
-        ui.horizontal(|ui| {
-            app_logo(ui, 32.0);
-            ui.add_space(2.0);
-            // En pantallas estrechas solo el logotipo, para dejar sitio a los botones.
-            if !compact {
-                ui.vertical(|ui| {
-                    ui.spacing_mut().item_spacing.y = 0.0;
-                    ui.label(RichText::new(tr("Creador de QR")).family(bold()).size(18.0));
-                    ui.label(RichText::new(tr("Todo se hace en tu dispositivo, sin internet")).small().color(pal().hint));
-                });
-            }
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                // Tema (va a la derecha del todo)
-                let (icon, tip) = if self.settings.modo_oscuro { ("☀", tr("Modo claro")) } else { ("🌙", tr("Modo oscuro")) };
-                if icon_button(ui, icon).on_hover_text(tip).clicked() {
-                    let d = !self.settings.modo_oscuro;
-                    self.set_dark(ui.ctx(), d);
-                }
-                // Idioma
-                let mut lang = i18n::lang();
-                egui::ComboBox::from_id_salt("idioma")
-                    .width(if compact { 60.0 } else { 130.0 })
-                    .selected_text(if compact { format!("🌐 {}", lang.code().to_uppercase()) } else { format!("🌐 {}", lang.name()) })
-                    .show_ui(ui, |ui| {
-                        for l in Lang::ALL {
-                            ui.selectable_value(&mut lang, l, l.name());
-                        }
-                    });
-                self.set_lang(lang);
-                ui.add_space(4.0);
-                // Deshacer / rehacer
-                if arrow_button(ui, true, !self.redo.is_empty()).on_hover_text(format!("{} (Ctrl+Y)", tr("Rehacer"))).clicked() {
-                    self.do_redo();
-                }
-                if arrow_button(ui, false, !self.undo.is_empty()).on_hover_text(format!("{} (Ctrl+Z)", tr("Deshacer"))).clicked() {
-                    self.do_undo();
-                }
-                // Menú: diseños guardados, empezar de nuevo y «Acerca de».
-                ui.menu_button(if compact { "☰".to_string() } else { format!("☰  {}", tr("Menú")) }, |ui| {
-                    ui.set_min_width(250.0);
-                    let item = |ui: &mut egui::Ui, text: String, keys: &str| ui.add(egui::Button::new(text).shortcut_text(keys).min_size(Vec2::new(240.0, 30.0)));
-                    if item(ui, format!("💾  {}", tr("Guardar diseño")), "Ctrl+Mayús+S").clicked() {
-                        ui.close_menu();
-                        self.save_design();
-                    }
-                    if item(ui, format!("📂  {}", tr("Cargar diseño")), "Ctrl+O").clicked() {
-                        ui.close_menu();
-                        self.ask_load_design();
-                    }
-                    ui.separator();
-                    if item(ui, format!("↺  {}", tr("Empezar de nuevo")), "").clicked() {
-                        ui.close_menu();
-                        self.style = preset_style(&PRESETS[0]);
-                        self.rules = Rules::default();
-                        self.logo = None;
-                        self.logo_gen += 1;
-                    }
-                    ui.separator();
-                    if item(ui, format!("ℹ  {}", tr("Acerca de")), "F1").clicked() {
-                        ui.close_menu();
-                        self.show_about = true;
-                    }
-                });
-            });
-        });
-    }
 
     /// Menú vertical de iconos (pantallas anchas).
     fn nav_rail(&mut self, ui: &mut egui::Ui) {
@@ -989,18 +938,6 @@ impl QrApp {
         });
     }
 
-    /// Pestañas en fila (pantallas estrechas).
-    fn tab_strip(&mut self, ui: &mut egui::Ui) {
-        egui::ScrollArea::horizontal().id_salt("pestanas").show(ui, |ui| {
-            ui.horizontal(|ui| {
-                for t in Tab::ALL {
-                    if pill(ui, &format!("{} {}", t.icon(), t.label()), self.tab == t).clicked() {
-                        self.tab = t;
-                    }
-                }
-            });
-        });
-    }
 
     /// El contenido de la pestaña elegida.
     fn options(&mut self, ui: &mut egui::Ui) {
@@ -1016,7 +953,13 @@ impl QrApp {
             });
         });
         ui.add_space(10.0);
+        self.options_body(ui);
+    }
+
+    /// Solo el contenido de la sección elegida (sin cabecera).
+    fn options_body(&mut self, ui: &mut egui::Ui) {
         match self.tab {
+            Tab::Export => self.tab_export(ui),
             Tab::Gallery => self.tab_gallery(ui),
             Tab::Content => self.tab_content(ui),
             Tab::Shapes => self.tab_shapes(ui),
@@ -1026,6 +969,485 @@ impl QrApp {
             Tab::Rules => self.tab_rules(ui),
         }
         ui.add_space(24.0);
+    }
+
+    // ─────────────────────────────────────────────────── escritorio: menús, propiedades y estado
+
+    /// Barra de menús clásica de escritorio: Archivo, Editar, Ver y Ayuda.
+    fn menu_bar(&mut self, ui: &mut egui::Ui) {
+        egui::menu::bar(ui, |ui| {
+            ui.spacing_mut().button_padding = Vec2::new(10.0, 4.0);
+            app_logo(ui, 20.0);
+            ui.add_space(6.0);
+            let item = |ui: &mut egui::Ui, text: String, keys: &str| ui.add(egui::Button::new(text).shortcut_text(keys));
+            ui.menu_button(tr("Archivo"), |ui| {
+                ui.set_min_width(270.0);
+                if item(ui, tr("Nuevo").to_string(), "").clicked() {
+                    ui.close_menu();
+                    self.new_design();
+                }
+                ui.separator();
+                if item(ui, format!("{}…", tr("Cargar diseño")), "Ctrl+O").clicked() {
+                    ui.close_menu();
+                    self.ask_load_design();
+                }
+                if item(ui, format!("{}…", tr("Guardar diseño")), "Ctrl+Mayús+S").clicked() {
+                    ui.close_menu();
+                    self.save_design();
+                }
+                ui.separator();
+                for f in ExportFormat::ALL {
+                    let keys = if f == self.export_format { "Ctrl+S" } else { "" };
+                    if ui.add_enabled(self.qr.is_ok(), egui::Button::new(trf("Exportar como {0}…", &[&f.name()])).shortcut_text(keys)).clicked() {
+                        ui.close_menu();
+                        self.export_format = f;
+                        self.save_current();
+                    }
+                }
+                if platform::CAN_COPY_IMAGE && ui.add_enabled(self.qr.is_ok(), egui::Button::new(tr("Copiar la imagen")).shortcut_text("Ctrl+Mayús+C")).clicked() {
+                    ui.close_menu();
+                    self.copy_image();
+                }
+                ui.separator();
+                if item(ui, tr("Salir").to_string(), "Alt+F4").clicked() {
+                    ui.close_menu();
+                    ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
+                }
+            });
+            ui.menu_button(tr("Editar"), |ui| {
+                ui.set_min_width(250.0);
+                if ui.add_enabled(!self.undo.is_empty(), egui::Button::new(tr("Deshacer")).shortcut_text("Ctrl+Z")).clicked() {
+                    ui.close_menu();
+                    self.do_undo();
+                }
+                if ui.add_enabled(!self.redo.is_empty(), egui::Button::new(tr("Rehacer")).shortcut_text("Ctrl+Y")).clicked() {
+                    ui.close_menu();
+                    self.do_redo();
+                }
+                ui.separator();
+                if ui.add_enabled(self.qr.is_ok(), egui::Button::new(format!("✨  {}", tr("Sorpréndeme")))).clicked() {
+                    ui.close_menu();
+                    self.surprise();
+                }
+                if item(ui, tr("Volver a las reglas de la norma").to_string(), "").clicked() {
+                    ui.close_menu();
+                    self.rules = Rules::default();
+                }
+            });
+            ui.menu_button(tr("Ver"), |ui| {
+                ui.set_min_width(230.0);
+                for t in Tab::ALL {
+                    if ui.selectable_label(self.tab == t, format!("{}   {}", t.icon(), t.label())).clicked() {
+                        ui.close_menu();
+                        self.tab = t;
+                    }
+                }
+                ui.separator();
+                ui.menu_button(tr("Tema"), |ui| {
+                    let dark = self.settings.modo_oscuro;
+                    if ui.selectable_label(!dark, tr("Modo claro")).clicked() {
+                        ui.close_menu();
+                        self.set_dark(ui.ctx(), false);
+                    }
+                    if ui.selectable_label(dark, tr("Modo oscuro")).clicked() {
+                        ui.close_menu();
+                        self.set_dark(ui.ctx(), true);
+                    }
+                });
+                ui.menu_button(tr("Idioma"), |ui| {
+                    for l in Lang::ALL {
+                        if ui.selectable_label(i18n::lang() == l, l.name()).clicked() {
+                            ui.close_menu();
+                            self.set_lang(l);
+                        }
+                    }
+                });
+                ui.menu_button(tr("Fondo de la vista previa"), |ui| {
+                    for (bg, name) in [(PreviewBg::Light, tr("Claro")), (PreviewBg::Dark, tr("Oscuro")), (PreviewBg::Checker, tr("Cuadros"))] {
+                        if ui.selectable_label(self.preview_bg == bg, name).clicked() {
+                            ui.close_menu();
+                            self.preview_bg = bg;
+                        }
+                    }
+                });
+            });
+            ui.menu_button(tr("Ayuda"), |ui| {
+                ui.set_min_width(230.0);
+                if item(ui, tr("Acerca de").to_string(), "F1").clicked() {
+                    ui.close_menu();
+                    self.show_about = true;
+                }
+                if item(ui, tr("Atajos de teclado").to_string(), "").clicked() {
+                    ui.close_menu();
+                    self.show_about = true;
+                }
+                ui.separator();
+                ui.hyperlink_to(tr("Código abierto en GitHub"), "https://github.com/TheXian10/QRCreator");
+            });
+            // A la derecha: deshacer, rehacer y tema.
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let (icon, tip) = if self.settings.modo_oscuro { ("☀", tr("Modo claro")) } else { ("🌙", tr("Modo oscuro")) };
+                if ui.add(egui::Button::new(icon).frame(false)).on_hover_text(tip).clicked() {
+                    let d = !self.settings.modo_oscuro;
+                    self.set_dark(ui.ctx(), d);
+                }
+                ui.separator();
+                if arrow_button(ui, true, !self.redo.is_empty()).on_hover_text(format!("{} (Ctrl+Y)", tr("Rehacer"))).clicked() {
+                    self.do_redo();
+                }
+                if arrow_button(ui, false, !self.undo.is_empty()).on_hover_text(format!("{} (Ctrl+Z)", tr("Deshacer"))).clicked() {
+                    self.do_undo();
+                }
+            });
+        });
+    }
+
+    /// Empieza un diseño nuevo (diseño clásico, reglas de la norma, sin logo).
+    fn new_design(&mut self) {
+        self.style = preset_style(&PRESETS[0]);
+        self.rules = Rules::default();
+        self.logo = None;
+        self.logo_gen += 1;
+    }
+
+    /// Barra de estado inferior (escritorio): lectura, datos del código y tamaño de salida.
+    fn status_bar(&self, ui: &mut egui::Ui) {
+        let p = pal();
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 10.0;
+            let (txt, col, _) = self.check_status();
+            let (r, _) = ui.allocate_exact_size(Vec2::splat(10.0), egui::Sense::hover());
+            ui.painter().circle_filled(r.center(), 4.0, col);
+            ui.label(RichText::new(txt).small().color(col));
+            if let Ok(q) = &self.qr {
+                let sep = |ui: &mut egui::Ui| ui.label(RichText::new("·").small().color(p.hint));
+                sep(ui);
+                ui.label(RichText::new(trf("Versión {0}", &[&q.version])).small().color(p.hint));
+                sep(ui);
+                ui.label(RichText::new(trf("{0}×{0} módulos", &[&q.size])).small().color(p.hint));
+                sep(ui);
+                ui.label(RichText::new(trf("Corrección {0}", &[&q.ecc.short()])).small().color(p.hint));
+                sep(ui);
+                ui.label(RichText::new(trf("{0} bytes", &[&q.bytes])).small().color(p.hint));
+            }
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.label(RichText::new(format!("v{}", env!("CARGO_PKG_VERSION"))).small().color(p.hint));
+                if let Some(img) = &self.preview {
+                    let h = (self.export_px as f32 * img.height() as f32 / img.width() as f32).round();
+                    ui.label(RichText::new(format!("{} · {} × {} px", self.export_format.name(), self.export_px, h)).small().color(p.hint));
+                }
+            });
+        });
+    }
+
+    /// Texto, color y explicación del estado de lectura.
+    fn check_status(&self) -> (String, Color32, String) {
+        match &self.check {
+            Check::Ok(k) => (
+                format!("✔ {}", tr("Se puede leer")),
+                pal().good,
+                match k {
+                    render::ReadKind::Camera => tr("Lo encontramos y leímos en la imagen completa, como haría la cámara de un móvil."),
+                    render::ReadKind::Modules => tr("Todos los módulos se distinguen bien y el contenido se recupera. Los ojos decorados los reconocen las cámaras de los móviles actuales."),
+                }
+                .to_string(),
+            ),
+            Check::Fail(e) => (format!("✖ {}", tr("Lectura dudosa")), pal().bad, e.message().to_string()),
+            Check::Pending(_) => (tr("Comprobando lectura…").to_string(), pal().hint, String::new()),
+            Check::None => match &self.qr {
+                Err(e) => (format!("⚠ {}", tr("Sin código")), pal().warn, e.message()),
+                Ok(_) => (String::new(), pal().hint, String::new()),
+            },
+        }
+    }
+
+    /// Exportar, estado de lectura y propiedades del código. Es el panel derecho en el
+    /// escritorio y la sección «Guardar» en el teléfono.
+    fn tab_export(&mut self, ui: &mut egui::Ui) {
+        let ok = self.qr.is_ok();
+        let mut save = false;
+        let mut copy = false;
+        card(ui, tr("Exportar"), |ui| {
+            ui.label(RichText::new(tr("Formato")).small().color(pal().hint));
+            let items: Vec<(ExportFormat, &str)> = ExportFormat::ALL.iter().map(|f| (*f, f.name())).collect();
+            segmented(ui, "formato-exportar", &items, &mut self.export_format);
+            hint(ui, self.export_format.hint());
+            ui.add_space(4.0);
+            ui.label(RichText::new(tr("Tamaño")).small().color(pal().hint));
+            egui::ComboBox::from_id_salt("tamano-exportar")
+                .width(ui.available_width())
+                .selected_text(format!("{} px", self.export_px))
+                .show_ui(ui, |ui| {
+                    for px in [256u32, 512, 768, 1024, 2048, 3000, 4096] {
+                        ui.selectable_value(&mut self.export_px, px, format!("{px} px"));
+                    }
+                });
+            if let Some(img) = &self.preview {
+                let h = (self.export_px as f32 * img.height() as f32 / img.width() as f32).round();
+                hint(ui, &trf("Se exportará a {0} × {1} px", &[&self.export_px, &h]));
+            }
+            ui.add_space(6.0);
+            let w = ui.available_width();
+            save = primary_btn(ui, ok, &format!("⬇  {} {}", tr("Guardar"), self.export_format.name()), Vec2::new(w, 40.0))
+                .on_hover_text("Ctrl+S")
+                .clicked();
+            if platform::CAN_COPY_IMAGE {
+                copy = ui
+                    .add_enabled(ok, egui::Button::new(format!("📋  {}", tr("Copiar la imagen"))).min_size(Vec2::new(w, 34.0)))
+                    .on_hover_text("Ctrl+Mayús+C")
+                    .clicked();
+            }
+            if platform::IS_MOBILE {
+                hint(ui, &trf("Se guarda en: {0}", &[&platform::sub_dir("QR").display()]));
+            }
+        });
+        if save {
+            self.save_current();
+        }
+        if copy {
+            self.copy_image();
+        }
+
+        let (txt, col, tip) = self.check_status();
+        if !txt.is_empty() {
+            card(ui, tr("Lectura"), |ui| {
+                ui.horizontal(|ui| {
+                    let (r, _) = ui.allocate_exact_size(Vec2::splat(14.0), egui::Sense::hover());
+                    ui.painter().circle_filled(r.center(), 6.0, col.gamma_multiply(0.25));
+                    ui.painter().circle_filled(r.center(), 3.5, col);
+                    ui.label(RichText::new(&txt).color(col).strong());
+                });
+                if !tip.is_empty() {
+                    hint(ui, &tip);
+                }
+            });
+        }
+
+        if let Ok(q) = &self.qr {
+            let auto_mask = self.rules.mask.is_none();
+            card(ui, tr("Código"), |ui| {
+                prop(ui, tr("Versión"), &q.version.to_string());
+                prop(ui, tr("Tamaño"), &trf("{0}×{0} módulos", &[&q.size]));
+                prop(ui, tr("Corrección de errores"), &format!("{} · ≈{:.0} %", q.ecc.short(), q.ecc.recovery() * 100.0));
+                prop(ui, tr("Patrón de máscara"), &format!("{} · {}", q.mask, if auto_mask { tr("elegida sola") } else { tr("fijada a mano") }));
+                let modes: Vec<&str> = q.mode_desc.split(" + ").map(tr).collect();
+                prop(ui, tr("Modo de codificación"), &modes.join(" + "));
+                prop(ui, tr("Contenido"), &trf("{0} bytes", &[&q.bytes]));
+                let fill = q.used_bits as f32 / q.capacity_bits as f32;
+                ui.add_space(4.0);
+                ui.label(RichText::new(trf("Capacidad usada {0} %", &[&format!("{:.0}", fill * 100.0)])).small().color(pal().hint));
+                ui.add(egui::ProgressBar::new(fill.min(1.0)).desired_height(7.0).fill(ACCENT).corner_radius(4));
+            });
+        }
+    }
+
+    // ─────────────────────────────────────────────────── teléfono: barra, cajón y navegación
+
+    /// Barra superior del teléfono: logotipo, título, deshacer/rehacer y menú.
+    fn app_bar(&mut self, ui: &mut egui::Ui) {
+        ui.horizontal(|ui| {
+            app_logo(ui, 30.0);
+            ui.label(RichText::new(tr("Creador de QR")).family(bold()).size(17.0));
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.spacing_mut().item_spacing.x = 4.0;
+                ui.menu_button(RichText::new("☰").size(18.0), |ui| {
+                    ui.set_min_width(230.0);
+                    let item = |ui: &mut egui::Ui, text: String| ui.add(egui::Button::new(text).min_size(Vec2::new(220.0, 38.0)));
+                    if item(ui, format!("💾  {}", tr("Guardar diseño"))).clicked() {
+                        ui.close_menu();
+                        self.save_design();
+                    }
+                    if item(ui, format!("📂  {}", tr("Cargar diseño"))).clicked() {
+                        ui.close_menu();
+                        self.ask_load_design();
+                    }
+                    if item(ui, format!("↺  {}", tr("Nuevo"))).clicked() {
+                        ui.close_menu();
+                        self.new_design();
+                    }
+                    ui.separator();
+                    let dark = self.settings.modo_oscuro;
+                    if item(ui, if dark { format!("☀  {}", tr("Modo claro")) } else { format!("🌙  {}", tr("Modo oscuro")) }).clicked() {
+                        ui.close_menu();
+                        self.set_dark(ui.ctx(), !dark);
+                    }
+                    ui.menu_button(format!("🌐  {}", tr("Idioma")), |ui| {
+                        for l in Lang::ALL {
+                            if ui.add(egui::SelectableLabel::new(i18n::lang() == l, l.name())).clicked() {
+                                ui.close_menu();
+                                self.set_lang(l);
+                            }
+                        }
+                    });
+                    ui.separator();
+                    if item(ui, format!("ℹ  {}", tr("Acerca de"))).clicked() {
+                        ui.close_menu();
+                        self.show_about = true;
+                    }
+                });
+                if arrow_button(ui, true, !self.redo.is_empty()).clicked() {
+                    self.do_redo();
+                }
+                if arrow_button(ui, false, !self.undo.is_empty()).clicked() {
+                    self.do_undo();
+                }
+            });
+        });
+    }
+
+    /// Las cinco secciones de la barra inferior del teléfono.
+    fn phone_sections() -> [(Tab, &'static str, &'static str); 5] {
+        [
+            (Tab::Gallery, "✨", tr("Diseños")),
+            (Tab::Content, "📝", tr("Contenido")),
+            (Tab::Shapes, "🎨", tr("Estilo")),
+            (Tab::Rules, "⚙", tr("Reglas")),
+            (Tab::Export, "⬇", tr("Guardar")),
+        ]
+    }
+
+    /// La sección del teléfono a la que pertenece una pestaña (Estilo agrupa cuatro).
+    fn phone_section_of(t: Tab) -> Tab {
+        match t {
+            Tab::Shapes | Tab::Colors | Tab::Logo | Tab::Frame => Tab::Shapes,
+            other => other,
+        }
+    }
+
+    /// Barra de navegación inferior (como en las apps de teléfono).
+    fn bottom_nav(&mut self, ui: &mut egui::Ui) {
+        let p = pal();
+        let secs = Self::phone_sections();
+        let w = ui.available_width() / secs.len() as f32;
+        let current = Self::phone_section_of(self.tab);
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 0.0;
+            for (t, icon, label) in secs {
+                let sel = current == t;
+                let (rect, resp) = ui.allocate_exact_size(Vec2::new(w, 58.0), egui::Sense::click());
+                let on = ui.ctx().animate_bool_with_time(egui::Id::new(("nav", t as usize)), sel, 0.15);
+                let icon_c = rect.center() - Vec2::new(0.0, 9.0);
+                if on > 0.0 {
+                    let pill = egui::Rect::from_center_size(icon_c, Vec2::new(36.0 + 24.0 * on, 30.0));
+                    ui.painter().rect_filled(pill, 15.0, p.sel_fill.gamma_multiply(on));
+                }
+                let col = if sel { ACCENT } else { p.icon };
+                ui.painter().text(icon_c, egui::Align2::CENTER_CENTER, icon, FontId::proportional(19.0), col);
+                ui.painter().text(
+                    rect.center() + Vec2::new(0.0, 17.0),
+                    egui::Align2::CENTER_CENTER,
+                    label,
+                    FontId::new(11.5, if sel { bold() } else { FontFamily::Proportional }),
+                    if sel { ACCENT } else { p.hint },
+                );
+                if resp.clicked() {
+                    if sel && self.sheet_open {
+                        // Tocar otra vez la sección abierta recoge el cajón.
+                        self.sheet_open = false;
+                    } else {
+                        self.tab = if t == Tab::Shapes && current != Tab::Shapes { self.style_tab } else if t == Tab::Shapes { self.tab } else { t };
+                        self.sheet_open = true;
+                    }
+                }
+            }
+        });
+    }
+
+    /// Cuerpo del teléfono: la vista previa arriba y un cajón con las opciones que se sube,
+    /// se baja o se recoge arrastrando el asa (o tocando la sección en la barra inferior).
+    fn phone_body(&mut self, ui: &mut egui::Ui) {
+        let p = pal();
+        let full = ui.available_rect_before_wrap();
+        let collapsed_h = 70.0;
+        let open_h = (full.height() * self.sheet_frac).clamp(220.0_f32.min(full.height() - 60.0), (full.height() - 150.0).max(220.0));
+        let target = if self.sheet_open { open_h } else { collapsed_h };
+        let dragging = ui.ctx().is_being_dragged(egui::Id::new("asa-cajon"));
+        let sheet_h = ui.ctx().animate_value_with_time(egui::Id::new("alto-cajon"), target, if dragging { 0.0 } else { 0.2 });
+
+        // Vista previa (llega un poco por debajo del cajón, que tiene las esquinas redondeadas).
+        let preview_rect = egui::Rect::from_min_max(full.min, egui::pos2(full.max.x, full.max.y - sheet_h + 10.0));
+        ui.scope_builder(egui::UiBuilder::new().max_rect(preview_rect), |ui| {
+            let size = preview_rect.size() - Vec2::new(0.0, 10.0);
+            self.preview(ui, size);
+        });
+
+        // El cajón.
+        let sheet = egui::Rect::from_min_max(egui::pos2(full.min.x, full.max.y - sheet_h), full.max);
+        let painter = ui.painter();
+        let top_round = egui::CornerRadius { nw: 22, ne: 22, sw: 0, se: 0 };
+        for k in 1..=4 {
+            let f = k as f32;
+            painter.rect_filled(sheet.translate(Vec2::new(0.0, -f)), top_round, p.shadow.gamma_multiply(0.12));
+        }
+        painter.rect_filled(sheet, top_round, p.card);
+
+        // Asa para arrastrar.
+        let handle = egui::Rect::from_min_size(sheet.min, Vec2::new(sheet.width(), 24.0));
+        let hresp = ui.interact(handle, egui::Id::new("asa-cajon"), egui::Sense::click_and_drag());
+        ui.painter().rect_filled(egui::Rect::from_center_size(handle.center(), Vec2::new(40.0, 5.0)), 3.0, p.hint.gamma_multiply(0.45));
+        if hresp.dragged() {
+            if !self.sheet_open {
+                self.sheet_open = true;
+                self.sheet_frac = (collapsed_h / full.height()).max(0.12);
+            }
+            self.sheet_frac = (self.sheet_frac - hresp.drag_delta().y / full.height()).clamp(0.1, 0.92);
+        }
+        if hresp.drag_stopped() {
+            if self.sheet_frac < 0.3 {
+                self.sheet_open = false;
+                self.sheet_frac = 0.58;
+            } else if self.sheet_frac > 0.8 {
+                self.sheet_frac = 0.88;
+            }
+        }
+        if hresp.clicked() {
+            self.sheet_open = !self.sheet_open;
+        }
+
+        let inner = egui::Rect::from_min_max(egui::pos2(sheet.min.x + 14.0, handle.max.y), egui::pos2(sheet.max.x - 14.0, sheet.max.y - 2.0));
+        ui.scope_builder(egui::UiBuilder::new().max_rect(inner), |ui| {
+            ui.set_clip_rect(inner.intersect(ui.clip_rect()));
+            // Cabecera del cajón: icono, título y, recogido, la lectura y «Guardar».
+            ui.horizontal(|ui| {
+                let (r, _) = ui.allocate_exact_size(Vec2::splat(32.0), egui::Sense::hover());
+                let sec = Self::phone_section_of(self.tab);
+                let (icon, label) = Self::phone_sections().iter().find(|s| s.0 == sec).map(|s| (s.1, s.2)).unwrap_or(("", ""));
+                ui.painter().rect_filled(r, 9.0, ACCENT.gamma_multiply(0.14));
+                ui.painter().text(r.center(), egui::Align2::CENTER_CENTER, icon, FontId::proportional(16.0), ACCENT);
+                ui.label(RichText::new(label).family(bold()).size(17.0));
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if chevron_button(ui, !self.sheet_open).clicked() {
+                        self.sheet_open = !self.sheet_open;
+                    }
+                    if !self.sheet_open {
+                        if primary_btn(ui, self.qr.is_ok(), &format!("⬇ {}", tr("Guardar")), Vec2::new(0.0, 32.0)).clicked() {
+                            self.save_current();
+                        }
+                        let (txt, col, _) = self.check_status();
+                        if !txt.is_empty() {
+                            ui.label(RichText::new(txt).small().color(col));
+                        }
+                    }
+                });
+            });
+            if !self.sheet_open {
+                return;
+            }
+            ui.add_space(4.0);
+            // En «Estilo», un selector para sus cuatro partes.
+            if Self::phone_section_of(self.tab) == Tab::Shapes {
+                let items = [(Tab::Shapes, tr("Formas")), (Tab::Colors, tr("Colores")), (Tab::Logo, tr("Logo")), (Tab::Frame, tr("Marco"))];
+                segmented(ui, "estilo", &items, &mut self.tab);
+                self.style_tab = self.tab;
+                ui.add_space(4.0);
+            }
+            egui::ScrollArea::vertical().id_salt(("cajon", self.tab as usize)).auto_shrink([false, false]).show(ui, |ui| {
+                ui.set_width(ui.available_width() - 2.0);
+                ui.spacing_mut().slider_width = (ui.available_width() - 138.0 - 28.0 - 84.0).clamp(70.0, 180.0);
+                self.options_body(ui);
+            });
+        });
+        ui.allocate_rect(full, egui::Sense::hover());
     }
 
     // ─────────────────────────────────────────────────── pestañas
@@ -1247,7 +1669,7 @@ impl QrApp {
             fill_editor(ui, "bg", &mut s.bg, true, &BG_SWATCHES);
         });
         card(ui, tr("Legibilidad"), |ui| {
-            if ui.button(format!("⇄  {}", tr("Intercambiar código y fondo"))).clicked() && s.bg.mode != FillMode::Transparent {
+            if ui.button(tr("Intercambiar código y fondo")).clicked() && s.bg.mode != FillMode::Transparent {
                 std::mem::swap(&mut s.fg, &mut s.bg);
             }
             contrast_notes(ui, s);
@@ -1561,122 +1983,7 @@ impl QrApp {
         }
     }
 
-    /// Datos del código (versión, corrección, máscara, capacidad) y si se puede leer.
-    fn info_bar(&self, ui: &mut egui::Ui) {
-        let Ok(q) = &self.qr else { return };
-        ui.horizontal_wrapped(|ui| {
-            ui.spacing_mut().item_spacing = Vec2::new(14.0, 8.0);
-            stat(ui, &trf("Versión {0}", &[&q.version]), &trf("{0}×{0} módulos", &[&q.size]));
-            vsep(ui);
-            stat(ui, &trf("Corrección {0}", &[&q.ecc.short()]), &trf("aguanta ≈{0} % de daño", &[&format!("{:.0}", q.ecc.recovery() * 100.0)]));
-            vsep(ui);
-            stat(
-                ui,
-                &trf("Máscara {0}", &[&q.mask]),
-                if self.rules.mask.is_none() { tr("elegida sola") } else { tr("fijada a mano") },
-            );
-            vsep(ui);
-            let fill = q.used_bits as f32 / q.capacity_bits as f32;
-            let cap = trf("Capacidad usada {0} %", &[&format!("{:.0}", fill * 100.0)]);
-            let w = text_width(ui, &cap, 12.0).max(120.0) + 4.0;
-            fixed_box(ui, Vec2::new(w, 40.0), |ui| {
-                ui.add_space(4.0);
-                ui.add(egui::Label::new(RichText::new(cap).small().color(pal().hint)).extend());
-                ui.add(egui::ProgressBar::new(fill.min(1.0)).desired_width(w - 4.0).desired_height(7.0).fill(ACCENT).corner_radius(4));
-            });
-            let (txt, col, tip): (String, Color32, String) = match &self.check {
-                Check::Ok(k) => (
-                    format!("✔ {}", tr("Se puede leer")),
-                    pal().good,
-                    match k {
-                        render::ReadKind::Camera => tr("Lo encontramos y leímos en la imagen completa, como haría la cámara de un móvil."),
-                        render::ReadKind::Modules => tr("Todos los módulos se distinguen bien y el contenido se recupera. Los ojos decorados los reconocen las cámaras de los móviles actuales."),
-                    }
-                    .to_string(),
-                ),
-                Check::Fail(e) => (format!("✖ {}", tr("Lectura dudosa")), pal().bad, e.message().to_string()),
-                Check::Pending(_) => (format!("…  {}", tr("Comprobando lectura…")), pal().hint, String::new()),
-                Check::None => (String::new(), pal().hint, String::new()),
-            };
-            if !txt.is_empty() {
-                let w = text_width(ui, &txt, 14.5) + 32.0;
-                fixed_box(ui, Vec2::new(w, 40.0), |ui| {
-                    let r = egui::Frame::new()
-                        .fill(col.gamma_multiply(0.13))
-                        .stroke(Stroke::new(1.0f32, col.gamma_multiply(0.35)))
-                        .corner_radius(20)
-                        .inner_margin(egui::Margin::symmetric(14, 9))
-                        .show(ui, |ui| ui.add(egui::Label::new(RichText::new(txt).color(col).strong()).extend()));
-                    if !tip.is_empty() {
-                        r.response.on_hover_text(tip);
-                    }
-                });
-            }
-        });
-    }
 
-    /// Tamaño de exportación y botones para guardar o copiar.
-    fn export_bar(&mut self, ui: &mut egui::Ui, compact: bool) {
-        let ok = self.qr.is_ok();
-        let mut action = None;
-        let row = |ui: &mut egui::Ui, add: &mut dyn FnMut(&mut egui::Ui)| {
-            if compact {
-                ui.horizontal_wrapped(|ui| add(ui));
-            } else {
-                ui.horizontal(|ui| add(ui));
-            }
-        };
-        row(ui, &mut |ui: &mut egui::Ui| {
-            ui.label(RichText::new(tr("Tamaño")).color(pal().hint));
-            egui::ComboBox::from_id_salt("tam")
-                .width(104.0)
-                .selected_text(format!("{} px", self.export_px))
-                .show_ui(ui, |ui| {
-                    for px in [256u32, 512, 768, 1024, 2048, 3000, 4096] {
-                        ui.selectable_value(&mut self.export_px, px, format!("{px} px"));
-                    }
-                });
-            ui.label(RichText::new(tr("Formato")).color(pal().hint));
-            egui::ComboBox::from_id_salt("formato")
-                .width(76.0)
-                .selected_text(self.export_format.name())
-                .show_ui(ui, |ui| {
-                    for f in ExportFormat::ALL {
-                        ui.selectable_value(&mut self.export_format, f, f.name()).on_hover_text(f.hint());
-                    }
-                });
-            let mut buttons = |ui: &mut egui::Ui| {
-                if primary_btn(ui, ok, &format!("⬇  {} {}", tr("Guardar"), self.export_format.name()), Vec2::new(156.0, 36.0))
-                    .on_hover_text(format!("{} (Ctrl+S)", self.export_format.hint()))
-                    .clicked()
-                {
-                    action = Some(true);
-                }
-                if platform::CAN_COPY_IMAGE
-                    && ui
-                        .add_enabled(ok, egui::Button::new(format!("📋 {}", tr("Copiar"))).min_size(Vec2::new(0.0, 34.0)))
-                        .on_hover_text("Ctrl+Mayús+C")
-                        .clicked()
-                {
-                    action = Some(false);
-                }
-            };
-            if compact {
-                buttons(ui);
-            } else {
-                // A la derecha: el botón principal queda en el borde.
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| buttons(ui));
-            }
-        });
-        match action {
-            Some(true) => self.save_current(),
-            Some(false) => self.copy_image(),
-            None => {}
-        }
-        if platform::IS_MOBILE {
-            hint(ui, &trf("Se guarda en: {0}", &[&platform::sub_dir("QR").display()]));
-        }
-    }
 
     /// Guarda en el formato elegido.
     fn save_current(&mut self) {
@@ -1702,7 +2009,7 @@ impl QrApp {
             .resizable(false)
             .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
             .show(ctx, |ui| {
-                ui.set_width(360.0);
+                ui.set_width(360.0f32.min(ctx.screen_rect().width() - 56.0));
                 ui.horizontal(|ui| {
                     ui.image((self.app_icon.id(), Vec2::splat(56.0)));
                     ui.vertical(|ui| {
@@ -1730,6 +2037,19 @@ impl QrApp {
                     }
                 });
                 ui.add_space(8.0);
+                ui.label(RichText::new(tr("Licencia")).family(bold()));
+                ui.label("MIT · © 2026 TheXian10");
+                hint(ui, tr("Puedes usar, copiar, modificar y compartir este programa libremente, conservando el aviso de copyright."));
+                egui::CollapsingHeader::new(tr("Componentes de terceros")).show(ui, |ui| {
+                    egui::Grid::new("terceros").num_columns(2).spacing([16.0, 4.0]).show(ui, |ui| {
+                        for (name, lic) in THIRD_PARTY {
+                            ui.label(*name);
+                            ui.label(RichText::new(*lic).small().color(pal().hint));
+                            ui.end_row();
+                        }
+                    });
+                });
+                ui.add_space(8.0);
                 ui.hyperlink_to(format!("🔗 {}", tr("Código abierto en GitHub")), "https://github.com/TheXian10/QRCreator");
             });
         if !open {
@@ -1746,12 +2066,16 @@ impl QrApp {
             return;
         }
         ctx.request_repaint_after(Duration::from_millis(16));
+        let phone = platform::phone_mode() || ctx.screen_rect().width() < COMPACT_WIDTH;
         let col = if t.ok { pal().good } else { pal().bad };
         let secs = age.as_secs_f32();
         let alpha = (secs / 0.18).min(1.0) * ((6.0 - secs) / 0.4).clamp(0.0, 1.0);
         let lift = (1.0 - (secs / 0.18).min(1.0)) * 12.0;
         egui::Area::new(egui::Id::new("aviso"))
-            .anchor(egui::Align2::RIGHT_BOTTOM, Vec2::new(-20.0, -20.0 + lift))
+            .anchor(
+                if phone { egui::Align2::CENTER_BOTTOM } else { egui::Align2::RIGHT_BOTTOM },
+                Vec2::new(if phone { 0.0 } else { -20.0 }, -self.toast_bottom + lift),
+            )
             .order(egui::Order::Foreground)
             .show(ctx, |ui| {
                 ui.multiply_opacity(alpha);
@@ -1762,7 +2086,7 @@ impl QrApp {
                     .shadow(egui::Shadow { offset: [0, 6], blur: 18, spread: 0, color: pal().shadow })
                     .inner_margin(egui::Margin::symmetric(16, 12))
                     .show(ui, |ui| {
-                        ui.set_max_width(420.0);
+                        ui.set_max_width(420.0f32.min(ctx.screen_rect().width() - 40.0));
                         ui.label(RichText::new(format!("{}  {}", if t.ok { "✔" } else { "⚠" }, t.text)).color(col));
                     });
             });
@@ -1846,35 +2170,48 @@ impl eframe::App for QrApp {
         self.shortcuts(ctx);
         self.refresh(ctx);
         self.run_check(ctx);
+        // En Android el teclado en pantalla se abre al escribir en un campo de texto.
+        platform::set_soft_keyboard(ctx.wants_keyboard_input());
         let p = pal();
-        let compact = ctx.screen_rect().width() < COMPACT_WIDTH;
+        let screen = ctx.screen_rect();
+        let phone = platform::phone_mode() || screen.width() < COMPACT_WIDTH;
+        // Márgenes del notch, la barra de estado y la de gestos.
+        let ins = platform::safe_insets(screen, ctx.pixels_per_point());
+        let m = |v: f32| v.round().clamp(0.0, 120.0) as i8;
 
-        egui::TopBottomPanel::top("arriba")
-            .show_separator_line(false)
-            .frame(egui::Frame::new().fill(p.panel).inner_margin(egui::Margin::symmetric(16, 10)).stroke(Stroke::new(1.0f32, p.card_stroke)))
-            .show(ctx, |ui| self.top_bar(ui, compact));
-
-        if compact {
-            // Una sola columna: vista previa, información, guardar, pestañas y opciones.
+        if phone {
+            egui::TopBottomPanel::top("barra-app")
+                .show_separator_line(false)
+                .frame(egui::Frame::new().fill(p.panel).inner_margin(egui::Margin {
+                    left: m(12.0 + ins.left),
+                    right: m(8.0 + ins.right),
+                    top: m(6.0 + ins.top),
+                    bottom: 6,
+                }))
+                .show(ctx, |ui| self.app_bar(ui));
+            let nav = egui::TopBottomPanel::bottom("navegacion")
+                .show_separator_line(false)
+                .frame(egui::Frame::new().fill(p.card).inner_margin(egui::Margin {
+                    left: m(ins.left),
+                    right: m(ins.right),
+                    top: 0,
+                    bottom: m(2.0 + ins.bottom),
+                }))
+                .show(ctx, |ui| self.bottom_nav(ui));
+            self.toast_bottom = nav.response.rect.height() + 82.0;
             egui::CentralPanel::default()
-                .frame(egui::Frame::new().fill(p.canvas).inner_margin(egui::Margin::symmetric(12, 8)))
-                .show(ctx, |ui| {
-                    egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-                        let w = ui.available_width();
-                        let h = (w * 1.05).min(520.0);
-                        self.preview_toolbar(ui);
-                        self.preview(ui, Vec2::new(w, h));
-                        card_frame().show(ui, |ui| {
-                            ui.set_width(ui.available_width());
-                            self.info_bar(ui);
-                            self.export_bar(ui, true);
-                        });
-                        ui.add_space(8.0);
-                        self.tab_strip(ui);
-                        self.options(ui);
-                    });
-                });
+                .frame(egui::Frame::new().fill(p.canvas).inner_margin(egui::Margin { left: m(ins.left), right: m(ins.right), top: 0, bottom: 0 }))
+                .show(ctx, |ui| self.phone_body(ui));
         } else {
+            // Escritorio: menús arriba, estado abajo, navegación y opciones a la izquierda,
+            // propiedades a la derecha y la vista previa en el centro.
+            egui::TopBottomPanel::top("menus")
+                .frame(egui::Frame::new().fill(p.panel).inner_margin(egui::Margin::symmetric(8, 3)))
+                .show(ctx, |ui| self.menu_bar(ui));
+            egui::TopBottomPanel::bottom("estado")
+                .frame(egui::Frame::new().fill(p.panel).inner_margin(egui::Margin::symmetric(12, 4)))
+                .show(ctx, |ui| self.status_bar(ui));
+            self.toast_bottom = 48.0;
             egui::SidePanel::left("menu")
                 .show_separator_line(false)
                 .resizable(false)
@@ -1884,8 +2221,8 @@ impl eframe::App for QrApp {
             egui::SidePanel::left("opciones")
                 .show_separator_line(false)
                 .resizable(true)
-                .default_width(400.0)
-                .width_range(340.0..=560.0)
+                .default_width(380.0)
+                .width_range(320.0..=540.0)
                 .frame(egui::Frame::new().fill(p.canvas).inner_margin(egui::Margin { left: 16, right: 12, top: 12, bottom: 0 }))
                 .show(ctx, |ui| {
                     egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
@@ -1893,19 +2230,25 @@ impl eframe::App for QrApp {
                         self.options(ui);
                     });
                 });
+            let wide = screen.width() >= 1180.0;
+            egui::SidePanel::right("propiedades")
+                .resizable(false)
+                .exact_width(if wide { 300.0 } else { 262.0 })
+                .frame(egui::Frame::new().fill(p.panel).inner_margin(egui::Margin { left: 14, right: 14, top: 12, bottom: 0 }))
+                .show(ctx, |ui| {
+                    egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+                        ui.set_width(ui.available_width() - 4.0);
+                        ui.label(RichText::new(tr("Propiedades")).family(bold()).size(15.0));
+                        ui.add_space(6.0);
+                        self.tab_export(ui);
+                    });
+                });
             egui::CentralPanel::default()
-                .frame(egui::Frame::new().fill(p.canvas).inner_margin(egui::Margin { left: 8, right: 20, top: 12, bottom: 16 }))
+                .frame(egui::Frame::new().fill(p.canvas).inner_margin(egui::Margin { left: 8, right: 12, top: 10, bottom: 10 }))
                 .show(ctx, |ui| {
                     self.preview_toolbar(ui);
                     let avail = ui.available_size();
-                    let bottom = 136.0;
-                    self.preview(ui, Vec2::new(avail.x, (avail.y - bottom).max(220.0)));
-                    card_frame().show(ui, |ui| {
-                        ui.set_width(ui.available_width());
-                        self.info_bar(ui);
-                        ui.add_space(4.0);
-                        self.export_bar(ui, false);
-                    });
+                    self.preview(ui, Vec2::new(avail.x, avail.y.max(200.0)));
                 });
         }
 
@@ -1951,6 +2294,45 @@ const BG_SWATCHES: [Rgba; 10] = [
 
 /// Textos sugeridos para la etiqueta del marco (se traducen con `tr`).
 const FRAME_TEXTS: [&str; 7] = ["ESCANÉAME", "¡ESCANÉAME!", "MENÚ", "WIFI GRATIS", "SÍGUENOS", "MÁS INFO", "PAGA AQUÍ"];
+
+/// Componentes de código abierto que usa el programa y sus licencias.
+const THIRD_PARTY: &[(&str, &str)] = &[
+    ("egui / eframe", "MIT / Apache-2.0"),
+    ("winit", "Apache-2.0"),
+    ("qrcodegen", "MIT"),
+    ("rqrr", "MIT / Apache-2.0"),
+    ("image", "MIT / Apache-2.0"),
+    ("ab_glyph", "Apache-2.0"),
+    ("serde", "MIT / Apache-2.0"),
+    ("rfd", "MIT"),
+    ("arboard", "MIT / Apache-2.0"),
+    ("sys-locale", "MIT / Apache-2.0"),
+    ("Ubuntu / Hack / Noto Emoji", "UFL / MIT / OFL-1.1"),
+];
+
+/// Una fila de propiedad: nombre a la izquierda y valor a la derecha.
+fn prop(ui: &mut egui::Ui, label: &str, value: &str) {
+    ui.horizontal(|ui| {
+        ui.label(RichText::new(label).color(pal().hint));
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            ui.add(egui::Label::new(RichText::new(value).strong()).truncate());
+        });
+    });
+}
+
+/// Botón con una flecha en forma de V (hacia arriba para abrir, hacia abajo para recoger).
+fn chevron_button(ui: &mut egui::Ui, up: bool) -> egui::Response {
+    let (rect, resp) = ui.allocate_exact_size(Vec2::splat(32.0), egui::Sense::click());
+    let p = pal();
+    if resp.hovered() {
+        ui.painter().rect_filled(rect, 8.0, p.hover);
+    }
+    let c = rect.center();
+    let (dy, w) = (if up { 3.0 } else { -3.0 }, 6.0);
+    let pts = vec![c + Vec2::new(-w, dy), c + Vec2::new(0.0, -dy), c + Vec2::new(w, dy)];
+    ui.painter().add(egui::Shape::line(pts, Stroke::new(2.0f32, p.text)));
+    resp.on_hover_cursor(egui::CursorIcon::PointingHand)
+}
 
 /// Coordenadas de textura completas (0,0)–(1,1).
 fn full_uv() -> egui::Rect {
@@ -1998,11 +2380,6 @@ fn arrow_button(ui: &mut egui::Ui, redo: bool, enabled: bool) -> egui::Response 
     ];
     ui.painter().add(egui::Shape::convex_polygon(head.to_vec(), col, Stroke::NONE));
     resp
-}
-
-/// Botón cuadrado con solo un icono.
-fn icon_button(ui: &mut egui::Ui, icon: &str) -> egui::Response {
-    ui.add(egui::Button::new(RichText::new(icon).size(16.0)).min_size(Vec2::splat(34.0)).corner_radius(10))
 }
 
 /// Interruptor moderno (en lugar de una casilla): una pastilla con un círculo que se desliza.
@@ -2101,7 +2478,7 @@ fn segmented<T: Copy + PartialEq>(ui: &mut egui::Ui, id: &str, items: &[(T, &str
     let p = pal();
     egui::ScrollArea::horizontal().id_salt(id).show(ui, |ui| {
         egui::Frame::new().fill(p.field).corner_radius(12).inner_margin(egui::Margin::same(3)).show(ui, |ui| {
-            ui.horizontal(|ui| {
+            ui.allocate_ui_with_layout(Vec2::new(ui.available_width(), 28.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = 2.0;
                 let mut rects = Vec::with_capacity(items.len());
                 for (v, label) in items {
@@ -2200,23 +2577,6 @@ fn card_frame() -> egui::Frame {
         .inner_margin(egui::Margin::same(14))
 }
 
-/// Un dato con su explicación debajo, sin fondo (para la barra inferior).
-fn stat(ui: &mut egui::Ui, value: &str, label: &str) {
-    let w = text_width(ui, value, 14.5).max(text_width(ui, label, 12.0)) + 2.0;
-    fixed_box(ui, Vec2::new(w, 40.0), |ui| {
-        ui.spacing_mut().item_spacing.y = 0.0;
-        ui.add_space(2.0);
-        ui.add(egui::Label::new(RichText::new(value).family(bold()).size(14.5)).extend());
-        ui.add(egui::Label::new(RichText::new(label).small().color(pal().hint)).extend());
-    });
-}
-
-/// Línea vertical fina que separa datos.
-fn vsep(ui: &mut egui::Ui) {
-    let (r, _) = ui.allocate_exact_size(Vec2::new(1.0, 34.0), egui::Sense::hover());
-    ui.painter().rect_filled(r, 0.0, pal().card_stroke);
-}
-
 /// Tarjeta con título que agrupa unas opciones.
 fn card(ui: &mut egui::Ui, title: &str, add: impl FnOnce(&mut egui::Ui)) {
     card_frame().show(ui, |ui| {
@@ -2247,14 +2607,6 @@ fn warn(ui: &mut egui::Ui, text: &str) {
 /// Ancho que ocupa un texto de una línea.
 fn text_width(ui: &egui::Ui, text: &str, size: f32) -> f32 {
     ui.fonts(|f| f.layout_no_wrap(text.to_string(), FontId::proportional(size), Color32::WHITE).size().x)
-}
-
-/// Reserva un hueco de tamaño fijo (respeta el salto de línea de las filas que se ajustan).
-fn fixed_box(ui: &mut egui::Ui, size: Vec2, add: impl FnOnce(&mut egui::Ui)) {
-    ui.allocate_ui_with_layout(size, egui::Layout::top_down(egui::Align::Min), |ui| {
-        ui.set_min_size(size);
-        add(ui);
-    });
 }
 
 /// Rejilla de fichas con icono para elegir una opción.
@@ -2345,7 +2697,7 @@ fn fill_editor(ui: &mut egui::Ui, id: &str, fill: &mut Fill, allow_transparent: 
                     ui.add_space(12.0);
                     ui.label(if fill.mode == FillMode::Radial { tr("Borde") } else { tr("Final") });
                     color_btn(ui, &mut fill.c2);
-                    if ui.small_button("⇄").on_hover_text(tr("Intercambiar")).clicked() {
+                    if ui.small_button(tr("Intercambiar")).clicked() {
                         std::mem::swap(&mut fill.c1, &mut fill.c2);
                     }
                 });

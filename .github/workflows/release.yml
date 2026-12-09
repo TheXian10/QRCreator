@@ -44,6 +44,8 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force dist, portable | Out-Null
           Copy-Item target\release\creador-qr.exe portable\QRCreator.exe
+          Copy-Item LICENSE portable\LICENSE.txt
+          Copy-Item THIRD-PARTY.md portable\THIRD-PARTY.txt
           Compress-Archive -Path portable\* -DestinationPath "dist\QRCreator-$env:VERSION-Windows-portable.zip"
       - name: Instalador (Inno Setup)
         shell: pwsh
@@ -73,7 +75,7 @@ jobs:
         run: |
           mkdir -p dist "qr-creator-$VERSION"
           cp target/release/creador-qr "qr-creator-$VERSION/qr-creator"
-          cp packaging/linux/qr-creator.desktop packaging/icons/icon.png README.md "qr-creator-$VERSION/"
+          cp packaging/linux/qr-creator.desktop packaging/icons/icon.png README.md LICENSE THIRD-PARTY.md "qr-creator-$VERSION/"
           tar -czf "dist/QRCreator-$VERSION-Linux-x86_64.tar.gz" "qr-creator-$VERSION"
       - name: Paquete .deb
         run: |
@@ -112,6 +114,8 @@ jobs:
             target/aarch64-apple-darwin/release/creador-qr \
             target/x86_64-apple-darwin/release/creador-qr
           sed "s/__VERSION__/$VERSION/g" packaging/macos/Info.plist > "$APP/Contents/Info.plist"
+          cp LICENSE "$APP/Contents/Resources/LICENSE.txt"
+          cp THIRD-PARTY.md "$APP/Contents/Resources/THIRD-PARTY.md"
           mkdir AppIcon.iconset
           for s in 16 32 128 256 512; do
             sips -z $s $s packaging/icons/icon.png --out "AppIcon.iconset/icon_${s}x${s}.png"
@@ -228,6 +232,8 @@ jobs:
           cp target/aarch64-apple-ios/release/creador-qr "$APP/"
           sed "s/__VERSION__/$VERSION/g" packaging/ios/Info.plist > "$APP/Info.plist"
           cp packaging/icons/ios/*.png "$APP/"
+          cp LICENSE "$APP/LICENSE.txt"
+          cp THIRD-PARTY.md "$APP/THIRD-PARTY.md"
           printf 'APPL????' > "$APP/PkgInfo"
           plutil -lint "$APP/Info.plist"
           lipo -info "$APP/creador-qr"
