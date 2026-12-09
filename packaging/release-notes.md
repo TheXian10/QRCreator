@@ -1,5 +1,7 @@
 ## Novedades de la versión 2.4 · What's new in 2.4
 
+_2.4.1: misma versión, publicada de nuevo para incluir el instalador de Mac (GitHub no tenía máquinas Mac disponibles al publicar la 2.4.0)._
+
 - **Teléfono (Android e iPhone)**: la app respeta el notch, la barra de estado y la barra
   de gestos. Nueva organización como app de verdad: barra superior, vista previa fija,
   barra de pestañas abajo (Diseños, Contenido, Estilo, Reglas, Guardar) y un cajón
