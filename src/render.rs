@@ -1309,17 +1309,45 @@ pub enum LogoIcon {
     Play,
     Chat,
     Music,
+    Globe,
+    Link,
+    Home,
+    User,
+    Calendar,
+    Camera,
+    Cart,
+    Gift,
+    Coffee,
+    Food,
+    Info,
+    Lock,
+    Check,
+    Bolt,
 }
 
 impl LogoIcon {
-    pub const ALL: [LogoIcon; 9] = [
+    pub const ALL: [LogoIcon; 23] = [
+        LogoIcon::Globe,
+        LogoIcon::Link,
         LogoIcon::Wifi,
         LogoIcon::Pin,
         LogoIcon::Mail,
         LogoIcon::Phone,
         LogoIcon::Chat,
+        LogoIcon::User,
+        LogoIcon::Home,
+        LogoIcon::Calendar,
+        LogoIcon::Camera,
         LogoIcon::Play,
         LogoIcon::Music,
+        LogoIcon::Cart,
+        LogoIcon::Gift,
+        LogoIcon::Coffee,
+        LogoIcon::Food,
+        LogoIcon::Info,
+        LogoIcon::Lock,
+        LogoIcon::Check,
+        LogoIcon::Bolt,
         LogoIcon::Heart,
         LogoIcon::Star,
     ];
@@ -1335,6 +1363,20 @@ impl LogoIcon {
             LogoIcon::Play => "Vídeo",
             LogoIcon::Chat => "Chat",
             LogoIcon::Music => "Música",
+            LogoIcon::Globe => "Web",
+            LogoIcon::Link => "Enlace",
+            LogoIcon::Home => "Casa",
+            LogoIcon::User => "Persona",
+            LogoIcon::Calendar => "Calendario",
+            LogoIcon::Camera => "Cámara",
+            LogoIcon::Cart => "Tienda",
+            LogoIcon::Gift => "Regalo",
+            LogoIcon::Coffee => "Café",
+            LogoIcon::Food => "Comida",
+            LogoIcon::Info => "Información",
+            LogoIcon::Lock => "Candado",
+            LogoIcon::Check => "Listo",
+            LogoIcon::Bolt => "Rayo",
         }
     }
 }
@@ -1388,19 +1430,166 @@ fn icon_glyph(icon: LogoIcon) -> Vec<Prim> {
             rr(11.2, 6.2, 1.5, 10.4, 0.2),
             Prim::Poly(vec![(12.5, 6.2), (17.2, 8.2), (17.2, 10.8), (12.5, 9.0)]),
         ],
+        // Globo terráqueo: círculo, un meridiano y el ecuador.
+        LogoIcon::Globe => vec![
+            Prim::Ring(Box::new(Prim::Circle { cx: 12.0, cy: 12.0, r: 7.8 }), Box::new(Prim::Circle { cx: 12.0, cy: 12.0, r: 6.4 })),
+            Prim::Ring(Box::new(rr(8.9, 4.4, 6.2, 15.2, 3.1)), Box::new(rr(10.3, 5.8, 3.4, 12.4, 1.7))),
+            rr(4.6, 11.3, 14.8, 1.4, 0.4),
+        ],
+        // Dos eslabones de cadena.
+        LogoIcon::Link => vec![
+            Prim::Ring(Box::new(rr(3.6, 8.9, 10.0, 6.2, 3.1)), Box::new(rr(5.2, 10.5, 6.8, 3.0, 1.5))),
+            Prim::Ring(Box::new(rr(10.4, 8.9, 10.0, 6.2, 3.1)), Box::new(rr(12.0, 10.5, 6.8, 3.0, 1.5))),
+        ],
+        // Casa con puerta.
+        LogoIcon::Home => vec![Prim::Ring(
+            Box::new(Prim::Poly(vec![(12.0, 4.4), (20.2, 11.6), (17.8, 11.6), (17.8, 19.4), (6.2, 19.4), (6.2, 11.6), (3.8, 11.6)])),
+            Box::new(rr(10.3, 13.8, 3.4, 7.0, 0.6)),
+        )],
+        LogoIcon::User => vec![Prim::Circle { cx: 12.0, cy: 8.4, r: 3.5 }, rr(5.6, 13.4, 12.8, 6.6, 3.3)],
+        LogoIcon::Calendar => vec![
+            Prim::Ring(Box::new(rr(4.8, 6.4, 14.4, 13.2, 1.8)), Box::new(rr(6.4, 10.6, 11.2, 7.4, 0.6))),
+            rr(7.8, 4.2, 1.8, 4.2, 0.9),
+            rr(14.4, 4.2, 1.8, 4.2, 0.9),
+            rr(8.0, 12.2, 2.4, 2.2, 0.4),
+            rr(11.0, 12.2, 2.4, 2.2, 0.4),
+            rr(8.0, 15.0, 2.4, 2.2, 0.4),
+        ],
+        LogoIcon::Camera => vec![
+            Prim::Ring(Box::new(rr(4.2, 8.0, 15.6, 10.8, 2.2)), Box::new(Prim::Circle { cx: 12.0, cy: 13.4, r: 3.8 })),
+            Prim::Circle { cx: 12.0, cy: 13.4, r: 2.2 },
+            rr(8.8, 6.2, 6.4, 2.6, 0.9),
+        ],
+        LogoIcon::Cart => vec![
+            Prim::Poly(vec![(3.8, 5.6), (7.4, 5.6), (8.4, 8.2), (20.0, 8.2), (17.8, 14.8), (9.6, 14.8), (6.4, 7.2), (3.8, 7.2)]),
+            Prim::Circle { cx: 10.4, cy: 17.8, r: 1.6 },
+            Prim::Circle { cx: 16.6, cy: 17.8, r: 1.6 },
+        ],
+        LogoIcon::Gift => vec![
+            rr(5.6, 11.8, 5.7, 7.6, 0.8),
+            rr(12.7, 11.8, 5.7, 7.6, 0.8),
+            rr(4.6, 8.4, 6.7, 2.8, 0.8),
+            rr(12.7, 8.4, 6.7, 2.8, 0.8),
+            Prim::Ring(Box::new(Prim::Circle { cx: 9.8, cy: 6.4, r: 2.0 }), Box::new(Prim::Circle { cx: 9.8, cy: 6.4, r: 0.9 })),
+            Prim::Ring(Box::new(Prim::Circle { cx: 14.2, cy: 6.4, r: 2.0 }), Box::new(Prim::Circle { cx: 14.2, cy: 6.4, r: 0.9 })),
+        ],
+        LogoIcon::Coffee => vec![
+            Prim::RRect { x: 5.2, y: 9.2, w: 10.0, h: 9.4, r: [0.6, 0.6, 3.4, 3.4] },
+            Prim::Ring(Box::new(Prim::Circle { cx: 16.0, cy: 12.8, r: 3.0 }), Box::new(Prim::Circle { cx: 16.0, cy: 12.8, r: 1.5 })),
+            rr(7.4, 4.4, 1.3, 3.4, 0.65),
+            rr(9.6, 3.8, 1.3, 4.0, 0.65),
+            rr(11.8, 4.4, 1.3, 3.4, 0.65),
+        ],
+        // Tenedor y cuchillo.
+        LogoIcon::Food => vec![
+            rr(6.6, 4.4, 1.1, 5.6, 0.5),
+            rr(8.3, 4.4, 1.1, 5.6, 0.5),
+            rr(10.0, 4.4, 1.1, 5.6, 0.5),
+            rr(6.6, 9.0, 4.5, 2.4, 1.1),
+            rr(8.0, 10.0, 1.7, 9.6, 0.85),
+            Prim::Poly(vec![(14.6, 4.4), (17.6, 6.0), (17.6, 12.6), (14.6, 12.6)]),
+            rr(14.8, 12.0, 1.9, 7.6, 0.95),
+        ],
+        LogoIcon::Info => vec![Prim::Circle { cx: 12.0, cy: 7.4, r: 1.7 }, rr(10.7, 10.4, 2.6, 8.8, 1.3)],
+        LogoIcon::Lock => vec![
+            Prim::Ring(Box::new(rr(7.8, 4.2, 8.4, 10.4, 4.2)), Box::new(rr(9.6, 6.0, 4.8, 8.4, 2.4))),
+            Prim::Ring(Box::new(rr(6.0, 10.6, 12.0, 9.0, 1.8)), Box::new(Prim::Circle { cx: 12.0, cy: 15.0, r: 1.5 })),
+        ],
+        LogoIcon::Check => vec![Prim::Poly(vec![(5.2, 12.6), (7.4, 10.4), (10.4, 13.4), (16.6, 7.2), (18.8, 9.4), (10.4, 17.8)])],
+        LogoIcon::Bolt => vec![Prim::Poly(vec![(13.6, 3.6), (6.4, 13.4), (11.4, 13.4), (10.4, 20.4), (17.6, 10.4), (12.6, 10.4)])],
     }
 }
 
-/// Un icono listo para el centro: figura blanca sobre un círculo del color dado (512 px).
-pub fn builtin_logo(icon: LogoIcon, color: Rgba) -> RgbaImage {
+/// Forma del fondo de un icono listo.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum IconShape {
+    Circle,
+    Rounded,
+    /// Sin fondo: solo el símbolo, del color elegido.
+    None,
+}
+
+/// Recolorea una imagen con un solo color, conservando su forma. Si la imagen no tiene
+/// transparencia (por ejemplo, un logo negro sobre fondo blanco), las zonas claras pasan a
+/// ser transparentes y las oscuras toman el color.
+pub fn tint_image(img: &RgbaImage, color: Rgba) -> RgbaImage {
+    let total = (img.width() * img.height()).max(1) as usize;
+    let opaque = img.pixels().filter(|p| p[3] > 250).count() * 100 / total >= 95;
+    let mut out = img.clone();
+    for p in out.pixels_mut() {
+        let a = p[3] as f32 / 255.0;
+        let a = if opaque {
+            let l = (0.299 * p[0] as f32 + 0.587 * p[1] as f32 + 0.114 * p[2] as f32) / 255.0;
+            a * (1.0 - l).clamp(0.0, 1.0)
+        } else {
+            a
+        };
+        *p = image::Rgba([color[0], color[1], color[2], (a * color[3] as f32).round() as u8]);
+    }
+    out
+}
+
+/// Busca un código QR en una imagen y devuelve su contenido (prueba también con la imagen
+/// más pequeña, que en fotos grandes ayuda al detector).
+pub fn decode_qr(img: &RgbaImage) -> Option<String> {
+    let try_one = |im: &RgbaImage| -> Option<String> {
+        let (w, h) = (im.width() as usize, im.height() as usize);
+        let gray: Vec<u8> = im
+            .pixels()
+            .map(|p| {
+                let a = p[3] as f32 / 255.0;
+                let l = 0.299 * p[0] as f32 + 0.587 * p[1] as f32 + 0.114 * p[2] as f32;
+                (l * a + 255.0 * (1.0 - a)) as u8
+            })
+            .collect();
+        for invert in [false, true] {
+            let mut prep = rqrr::PreparedImage::prepare_from_greyscale(w, h, |x, y| {
+                let v = gray[y * w + x];
+                if invert { 255 - v } else { v }
+            });
+            for g in prep.detect_grids() {
+                if let Ok((_, content)) = g.decode() {
+                    return Some(content);
+                }
+            }
+        }
+        None
+    };
+    if let Some(c) = try_one(img) {
+        return Some(c);
+    }
+    for side in [1200u32, 800, 500] {
+        if img.width().max(img.height()) > side {
+            let k = side as f32 / img.width().max(img.height()) as f32;
+            let small = image::imageops::resize(
+                img,
+                ((img.width() as f32 * k) as u32).max(1),
+                ((img.height() as f32 * k) as u32).max(1),
+                image::imageops::FilterType::Triangle,
+            );
+            if let Some(c) = try_one(&small) {
+                return Some(c);
+            }
+        }
+    }
+    None
+}
+
+/// Un icono listo para el centro (512 px): el símbolo del color `fg` sobre un fondo del
+/// color `bg` con la forma `shape`.
+pub fn builtin_logo(icon: LogoIcon, bg: Rgba, fg: Rgba, shape: IconShape) -> RgbaImage {
     let w = 24.0;
+    let mut layers = Vec::new();
+    match shape {
+        IconShape::Circle => layers.push(Layer { prims: vec![Prim::Circle { cx: 12.0, cy: 12.0, r: 12.0 }], fill: Fill::solid(bg), gbox: (0.0, 0.0, w, w) }),
+        IconShape::Rounded => layers.push(Layer { prims: vec![rr(0.0, 0.0, w, w, 5.5)], fill: Fill::solid(bg), gbox: (0.0, 0.0, w, w) }),
+        IconShape::None => {}
+    }
+    layers.push(Layer { prims: icon_glyph(icon), fill: Fill::solid(fg), gbox: (0.0, 0.0, w, w) });
     let scene = Scene {
         w,
         h: w,
-        layers: vec![
-            Layer { prims: vec![Prim::Circle { cx: 12.0, cy: 12.0, r: 12.0 }], fill: Fill::solid(color), gbox: (0.0, 0.0, w, w) },
-            Layer { prims: icon_glyph(icon), fill: Fill::solid([255, 255, 255, 255]), gbox: (0.0, 0.0, w, w) },
-        ],
+        layers,
         logo_box: None,
         logo_round: false,
         text: None,
@@ -1606,7 +1795,7 @@ mod tests {
         let hrules = Rules { ecc: Ecc::H, ..Rules::default() };
         let hq = crate::qr::encode(text, &hrules).unwrap();
         for icon in LogoIcon::ALL {
-            let logo = builtin_logo(icon, [99, 91, 255, 255]);
+            let logo = builtin_logo(icon, [99, 91, 255, 255], [255, 255, 255, 255], IconShape::Circle);
             let style = Style { logo_round: true, ..Style::default() };
             let scene = build_scene(&hq, &style, &hrules, true);
             let img = rasterize(&scene, Some(&logo), &font, 720);
@@ -1643,6 +1832,28 @@ mod tests {
             let svg = to_svg(&scene, Some(&logo), 512);
             assert!(svg.starts_with("<svg") && svg.trim_end().ends_with("</svg>"));
         }
+    }
+
+    /// Un QR dibujado por la app se puede volver a leer desde la imagen, también con un
+    /// icono de cualquier forma, y el recoloreado conserva la forma del logo.
+    #[test]
+    fn read_back_and_tint() {
+        let font = ab_glyph::FontArc::try_from_slice(epaint_default_fonts::UBUNTU_LIGHT).unwrap();
+        let text = "https://github.com/TheXian10/QRCreator";
+        let rules = Rules { ecc: Ecc::H, ..Rules::default() };
+        let q = crate::qr::encode(text, &rules).unwrap();
+        for (i, shape) in [IconShape::Circle, IconShape::Rounded, IconShape::None].into_iter().enumerate() {
+            let logo = builtin_logo(LogoIcon::ALL[i * 7], [200, 40, 90, 255], [255, 255, 255, 255], shape);
+            let scene = build_scene(&q, &Style::default(), &rules, true);
+            let img = rasterize(&scene, Some(&logo), &font, 800);
+            assert_eq!(decode_qr(&img).as_deref(), Some(text), "forma {:?}", shape);
+        }
+        // Una imagen opaca (negro sobre blanco) se vuelve de un color con fondo transparente.
+        let mut img = RgbaImage::from_pixel(10, 10, image::Rgba([255, 255, 255, 255]));
+        img.put_pixel(5, 5, image::Rgba([0, 0, 0, 255]));
+        let t = tint_image(&img, [10, 120, 200, 255]);
+        assert_eq!(t.get_pixel(0, 0)[3], 0);
+        assert_eq!(*t.get_pixel(5, 5), image::Rgba([10, 120, 200, 255]));
     }
 
     /// Mide cuánto tarda dibujar (se ejecuta a mano: `cargo test --release bench -- --ignored --nocapture`).

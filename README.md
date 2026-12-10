@@ -19,8 +19,10 @@ Descarga el programa para tu sistema en
   13 centros para los ojos, colores sólidos o degradados (lineal y radial), fondo
   transparente, esquinas redondeadas, logo en el centro (recortable en círculo) y 7 tipos
   de marco: etiqueta abajo o arriba, borde con texto, burbuja, visor y polaroid.
-- **9 iconos listos** para el centro (Wi-Fi, ubicación, correo, teléfono, chat, vídeo,
-  música, corazón y estrella), por si no tienes un logo.
+- **23 iconos listos** para el centro, con el color de fondo, el del símbolo y la forma
+  que elijas; tu propia imagen también se puede pintar de un solo color.
+- **Leer un QR desde una imagen**, **crear varios a la vez** (uno por línea) y lista de
+  **recientes**.
 - **31 diseños listos** en una galería con miniaturas y categorías, y el botón
   **«Sorpréndeme»**, que crea un diseño al azar que se puede leer.
 - **Deshacer y rehacer** (Ctrl+Z / Ctrl+Y) y más atajos: Ctrl+S guarda, Ctrl+Mayús+C copia,

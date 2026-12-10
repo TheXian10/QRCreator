@@ -430,6 +430,26 @@ pub struct QrApp {
     toast_bottom: f32,
     /// Densidad de píxeles con la que se dibujaron los iconos.
     icons_ppp: f32,
+    /// De dónde sale el logo: la imagen original (sin recolorear) o un icono listo.
+    logo_original: Option<RgbaImage>,
+    logo_icon: Option<render::LogoIcon>,
+    /// Colores y forma de los iconos listos.
+    icon_bg: Rgba,
+    icon_fg: Rgba,
+    icon_shape: render::IconShape,
+    /// El fondo del icono sigue al color del código.
+    icon_follow: bool,
+    /// Pintar la imagen propia de un solo color.
+    img_tint: bool,
+    img_tint_color: Rgba,
+    /// Ajustes con los que se dibujó el logo por última vez (para saber si hay que rehacerlo).
+    logo_key: String,
+    /// Historial de contenidos guardados o copiados (los más nuevos primero).
+    history: Vec<Content>,
+    /// Texto de «Crear varios a la vez» (un contenido por línea).
+    batch_text: String,
+    /// En el móvil: la imagen elegida de la lista es para leer un QR (no para el logo).
+    read_from_list: bool,
     /// Ancho en píxeles de las miniaturas de la galería (sigue al tamaño en pantalla).
     thumb_px: u32,
 }
@@ -507,7 +527,7 @@ impl QrApp {
         };
         let style = preset_style(&PRESETS[1]);
         let rules = Rules { ecc: Ecc::Q, ..Rules::default() };
-        Self {
+        let mut app = Self {
             settings,
             tab,
             content: Content::default(),
@@ -547,7 +567,27 @@ impl QrApp {
             toast_bottom: 48.0,
             icons_ppp,
             thumb_px: 240,
+            logo_original: None,
+            logo_icon: None,
+            icon_bg: [99, 91, 255, 255],
+            icon_fg: [255, 255, 255, 255],
+            icon_shape: render::IconShape::Circle,
+            icon_follow: true,
+            img_tint: false,
+            img_tint_color: [0, 0, 0, 255],
+            logo_key: String::new(),
+            history: load_history(),
+            batch_text: String::new(),
+            read_from_list: false,
+        };
+        // `--icono <n>`: empieza con un icono listo como logo (para las capturas de prueba).
+        if let Some(n) = args.iter().position(|a| a == "--icono").and_then(|i| args.get(i + 1)).and_then(|v| v.parse::<usize>().ok()) {
+            if let Some(icon) = render::LogoIcon::ALL.get(n) {
+                app.set_icon_logo(*icon);
+                app.toast = None;
+            }
         }
+        app
     }
 
     // ─────────────────────────────────────────────────── deshacer / rehacer
@@ -735,7 +775,10 @@ impl QrApp {
     /// Mira qué ha pasado al guardar y lo cuenta.
     fn report_saved(&mut self, res: Result<(), String>, path: &Path) {
         match res {
-            Ok(()) => self.say(trf("Guardado en {0}", &[&path.display()]), true),
+            Ok(()) => {
+                self.remember();
+                self.say(trf("Guardado en {0}", &[&path.display()]), true)
+            }
             Err(e) => self.say(trf("No se pudo guardar: {0}", &[&e]), false),
         }
     }
@@ -792,7 +835,10 @@ impl QrApp {
         let Some(img) = self.render_export(self.export_px) else { return };
         let (w, h) = (img.width() as usize, img.height() as usize);
         match platform::copy_image(w, h, img.into_raw()) {
-            Ok(()) => self.say(tr("Imagen copiada. Pégala donde quieras."), true),
+            Ok(()) => {
+                self.remember();
+                self.say(tr("Imagen copiada. Pégala donde quieras."), true)
+            }
             Err(e) => self.say(trf("No se pudo copiar: {0}", &[&e]), false),
         }
     }
@@ -832,6 +878,61 @@ impl QrApp {
     }
 
     /// Pone una imagen como logo (se reduce si es enorme) y sube la corrección a H.
+    /// Pone un icono listo como logo.
+    fn set_icon_logo(&mut self, icon: render::LogoIcon) {
+        self.logo_icon = Some(icon);
+        self.logo_original = None;
+        self.logo_name = tr(icon.label()).to_string();
+        self.logo_key.clear();
+        self.sync_logo();
+        self.bump_ecc();
+    }
+
+    /// Quita el logo.
+    fn clear_logo(&mut self) {
+        self.logo = None;
+        self.logo_original = None;
+        self.logo_icon = None;
+        self.logo_key.clear();
+        self.logo_gen += 1;
+    }
+
+    /// Rehace el logo si cambió algo que lo afecta (icono, colores, forma, recoloreado).
+    fn sync_logo(&mut self) {
+        let bg = if self.icon_follow { self.style.fg.c1 } else { self.icon_bg };
+        let key = format!(
+            "{:?}|{:?}|{:?}|{:?}|{}|{:?}|{}",
+            self.logo_icon,
+            bg,
+            self.icon_fg,
+            self.icon_shape,
+            self.img_tint,
+            self.img_tint_color,
+            self.logo_original.as_ref().map(|i| i.width() as u64 * 100_000 + i.height() as u64).unwrap_or(0)
+        );
+        if key == self.logo_key {
+            return;
+        }
+        self.logo_key = key;
+        let img = if let Some(icon) = self.logo_icon {
+            Some(render::builtin_logo(icon, bg, self.icon_fg, self.icon_shape))
+        } else {
+            self.logo_original.as_ref().map(|o| if self.img_tint { render::tint_image(o, self.img_tint_color) } else { o.clone() })
+        };
+        if img.is_some() {
+            self.logo = img;
+            self.logo_gen += 1;
+        }
+    }
+
+    /// Con logo, la corrección de errores sube a H para que el código se siga leyendo.
+    fn bump_ecc(&mut self) {
+        if self.rules.ecc != Ecc::H {
+            self.rules.ecc = Ecc::H;
+            self.say(tr("Subí la corrección de errores a H para que el logo no impida leer el código."), true);
+        }
+    }
+
     fn set_logo(&mut self, img: RgbaImage, name: String) {
         let img = if img.width().max(img.height()) > 1024 {
             let k = 1024.0 / img.width().max(img.height()) as f32;
@@ -844,12 +945,110 @@ impl QrApp {
         } else {
             img
         };
-        self.logo = Some(img);
+        self.logo_original = Some(img);
+        self.logo_icon = None;
         self.logo_name = name;
-        self.logo_gen += 1;
-        if self.rules.ecc != Ecc::H {
-            self.rules.ecc = Ecc::H;
-            self.say(tr("Subí la corrección de errores a H para que el logo no impida leer el código."), true);
+        self.logo_key.clear();
+        self.sync_logo();
+        self.bump_ecc();
+    }
+
+    /// Pide una imagen y lee el código QR que tenga.
+    fn ask_read_qr(&mut self) {
+        if platform::IS_MOBILE {
+            self.read_from_list = true;
+            self.file_list = Some(FileKind::Image);
+        } else if let Some(p) = platform::pick_open(FileKind::Image, tr("Leer un QR desde una imagen…"), tr("Imágenes")) {
+            self.read_qr_file(&p);
+        }
+    }
+
+    /// Lee el QR de una imagen y pone su contenido como el del código actual.
+    fn read_qr_file(&mut self, path: &Path) {
+        let img = match image::open(path) {
+            Ok(i) => i.to_rgba8(),
+            Err(e) => {
+                self.say(trf("No se pudo abrir la imagen: {0}", &[&e]), false);
+                return;
+            }
+        };
+        match render::decode_qr(&img) {
+            Some(text) => {
+                let t = text.trim();
+                if (t.starts_with("http://") || t.starts_with("https://")) && !t.contains('\n') {
+                    self.content.kind = Kind::Url;
+                    self.content.url = t.to_string();
+                } else {
+                    self.content.kind = Kind::Text;
+                    self.content.text = text.clone();
+                }
+                self.tab = Tab::Content;
+                self.say(tr("QR leído: su contenido ya está en «Contenido»."), true);
+            }
+            None => self.say(tr("No encontré ningún código QR en esa imagen."), false),
+        }
+    }
+
+    /// Guarda el contenido actual en el historial (si no es el último que ya está).
+    fn remember(&mut self) {
+        if self.qr.is_err() || self.history.first() == Some(&self.content) {
+            return;
+        }
+        let payload = self.content.payload();
+        self.history.retain(|c| c.payload() != payload);
+        self.history.insert(0, self.content.clone());
+        self.history.truncate(20);
+        save_history(&self.history);
+    }
+
+    /// Crea un archivo por cada línea de `batch_text`, con el diseño y el formato actuales.
+    fn run_batch(&mut self) {
+        let lines: Vec<String> = self.batch_text.lines().map(|l| l.trim().to_string()).filter(|l| !l.is_empty()).collect();
+        if lines.is_empty() {
+            self.say(tr("Escribe al menos un contenido (uno por línea)."), false);
+            return;
+        }
+        let Some(dir) = platform::pick_folder(tr("Elige la carpeta donde guardar los códigos"), "lote") else { return };
+        let (mut ok, mut failed) = (0usize, 0usize);
+        for (i, line) in lines.iter().enumerate() {
+            let slug: String = line
+                .chars()
+                .map(|c| if c.is_ascii_alphanumeric() { c.to_ascii_lowercase() } else { '-' })
+                .collect::<String>()
+                .split('-')
+                .filter(|p| !p.is_empty())
+                .collect::<Vec<_>>()
+                .join("-")
+                .chars()
+                .take(28)
+                .collect();
+            let ext = match self.export_format {
+                ExportFormat::Png => "png",
+                ExportFormat::Svg => "svg",
+                ExportFormat::Jpg => "jpg",
+            };
+            let path = dir.join(format!("qr-{:03}-{}.{}", i + 1, if slug.is_empty() { "codigo".to_string() } else { slug }, ext));
+            let res: Result<(), String> = (|| {
+                let q = qr::encode(line, &self.rules).map_err(|e| e.message())?;
+                let scene = render::build_scene(&q, &self.style, &self.rules, self.logo.is_some());
+                match self.export_format {
+                    ExportFormat::Svg => std::fs::write(&path, render::to_svg(&scene, self.logo.as_ref(), self.export_px)).map_err(|e| e.to_string()),
+                    ExportFormat::Png => render::rasterize(&scene, self.logo.as_ref(), &self.font, self.export_px)
+                        .save_with_format(&path, image::ImageFormat::Png)
+                        .map_err(|e| e.to_string()),
+                    ExportFormat::Jpg => write_jpg(&render::rasterize(&scene, self.logo.as_ref(), &self.font, self.export_px), &path),
+                }
+            })();
+            if res.is_ok() {
+                ok += 1;
+            } else {
+                failed += 1;
+            }
+        }
+        if failed == 0 {
+            self.say(trf("Creados {0} códigos en {1}", &[&ok, &dir.display()]), true);
+        } else {
+            self.say(trf("Creados {0} códigos; {1} no se pudieron crear (demasiado largos o no válidos).", &[&ok, &failed]), failed < lines.len());
         }
     }
 
@@ -1113,8 +1312,7 @@ impl QrApp {
     fn new_design(&mut self) {
         self.style = preset_style(&PRESETS[0]);
         self.rules = Rules::default();
-        self.logo = None;
-        self.logo_gen += 1;
+        self.clear_logo();
     }
 
     /// Barra de estado inferior (escritorio): lectura, datos del código y tamaño de salida.
@@ -1213,6 +1411,25 @@ impl QrApp {
         }
         if copy {
             self.copy_image();
+        }
+
+        let mut batch = false;
+        card(ui, tr("Crear varios a la vez"), |ui| {
+            hint(ui, tr("Un contenido por línea (enlaces, textos…). Se crea un archivo por cada uno con el diseño, el tamaño y el formato actuales."));
+            ui.add(
+                egui::TextEdit::multiline(&mut self.batch_text)
+                    .desired_rows(4)
+                    .desired_width(ui.available_width())
+                    .hint_text("https://ejemplo.com/1\nhttps://ejemplo.com/2")
+                    .margin(Vec2::new(8.0, 6.0)),
+            );
+            let n = self.batch_text.lines().filter(|l| !l.trim().is_empty()).count();
+            batch = ui
+                .add_enabled(n > 0, egui::Button::new(trf("Crear {0} códigos", &[&n])).min_size(Vec2::new(ui.available_width(), 34.0)))
+                .clicked();
+        });
+        if batch {
+            self.run_batch();
         }
 
         let (txt, col, tip) = self.check_status();
@@ -1619,6 +1836,42 @@ impl QrApp {
                 }
             }
         });
+        // Leer un código existente y el historial.
+        let mut read = false;
+        let mut restore: Option<Content> = None;
+        let mut clear_hist = false;
+        card(ui, tr("Más opciones"), |ui| {
+            read = ui
+                .add(egui::Button::new(format!("📷  {}", tr("Leer un QR desde una imagen…"))).min_size(Vec2::new(ui.available_width(), 34.0)))
+                .on_hover_text(tr("Abre una foto o captura con un código QR y copia su contenido aquí."))
+                .clicked();
+            if !self.history.is_empty() {
+                ui.add_space(6.0);
+                ui.label(RichText::new(tr("Recientes")).small().color(pal().hint));
+                for (i, c) in self.history.iter().take(8).enumerate() {
+                    let text: String = c.payload().replace('\n', " ").chars().take(60).collect();
+                    let label = format!("{}  {}", c.kind.icon(), text);
+                    if ui
+                        .add(egui::Button::new(RichText::new(label)).truncate().min_size(Vec2::new(ui.available_width(), 30.0)))
+                        .on_hover_text(tr("Usar este contenido otra vez"))
+                        .clicked()
+                    {
+                        restore = Some(self.history[i].clone());
+                    }
+                }
+                clear_hist = ui.small_button(tr("Borrar historial")).clicked();
+            }
+        });
+        if read {
+            self.ask_read_qr();
+        }
+        if let Some(c) = restore {
+            self.content = c;
+        }
+        if clear_hist {
+            self.history.clear();
+            save_history(&self.history);
+        }
         egui::CollapsingHeader::new(tr("Ver el texto exacto que llevará el QR")).show(ui, |ui| {
             let mut p = self.content.payload();
             ui.add(
@@ -1710,23 +1963,35 @@ impl QrApp {
                 hint(ui, &trf("En el móvil, copia tus imágenes a esta carpeta: {0}", &[&platform::sub_dir("Logos").display()]));
             }
         });
-        // Iconos listos: se pintan con el color del código.
+        // Iconos listos, ya con los colores y la forma elegidos.
         let mut picked_icon = None;
+        let bg = if self.icon_follow { self.style.fg.c1 } else { self.icon_bg };
+        let (bgc, fgc) = (Color32::from_rgb(bg[0], bg[1], bg[2]), Color32::from_rgb(self.icon_fg[0], self.icon_fg[1], self.icon_fg[2]));
+        let shape = self.icon_shape;
+        let current_icon = self.logo_icon;
         card(ui, tr("Iconos listos"), |ui| {
-            hint(ui, tr("Un icono para el centro, con el color de tu código."));
-            let tile = Vec2::new(64.0, 64.0);
-            let col = self.style.fg.c1;
+            hint(ui, tr("Toca uno para ponerlo en el centro. Debajo eliges sus colores y su forma."));
+            let gap = 8.0;
+            let avail = ui.available_width();
+            let cols = ((avail + gap) / (58.0 + gap)).floor().max(4.0);
+            let side = ((avail - gap * (cols - 1.0)) / cols).floor();
             ui.horizontal_wrapped(|ui| {
-                ui.spacing_mut().item_spacing = Vec2::new(8.0, 8.0);
+                ui.spacing_mut().item_spacing = Vec2::new(gap, gap);
                 for (icon, tex) in render::LogoIcon::ALL.iter().zip(&self.icons.logos) {
-                    let (rect, resp) = ui.allocate_exact_size(tile, egui::Sense::click());
+                    let (rect, resp) = ui.allocate_exact_size(Vec2::splat(side), egui::Sense::click());
                     let painter = ui.painter();
-                    let c = Color32::from_rgb(col[0], col[1], col[2]);
-                    let r = rect.shrink(6.0);
-                    painter.circle_filled(r.center(), r.width() * 0.5, if resp.hovered() { c.gamma_multiply(0.85) } else { c });
-                    painter.image(tex.id(), r.shrink(9.0), full_uv(), Color32::WHITE);
-                    if resp.hovered() {
-                        painter.circle_stroke(r.center(), r.width() * 0.5 + 3.0, Stroke::new(2.0f32, ACCENT));
+                    let sel = current_icon == Some(*icon);
+                    let r = rect.shrink(5.0);
+                    let glyph_col = if shape == render::IconShape::None { bgc } else { fgc };
+                    match shape {
+                        render::IconShape::Circle => { painter.circle_filled(r.center(), r.width() * 0.5, bgc); }
+                        render::IconShape::Rounded => { painter.rect_filled(r, r.width() * 0.23, bgc); }
+                        render::IconShape::None => { painter.rect_filled(r, r.width() * 0.23, pal().field); }
+                    }
+                    let glyph_rect = if shape == render::IconShape::None { r.shrink(r.width() * 0.14) } else { r.shrink(r.width() * 0.2) };
+                    painter.image(tex.id(), glyph_rect, full_uv(), glyph_col);
+                    if sel || resp.hovered() {
+                        painter.rect_stroke(rect.shrink(1.0), 12.0, Stroke::new(2.0f32, if sel { ACCENT } else { ACCENT.gamma_multiply(0.5) }), egui::StrokeKind::Inside);
                     }
                     let resp = resp.on_hover_text(tr(icon.label())).on_hover_cursor(egui::CursorIcon::PointingHand);
                     if resp.clicked() {
@@ -1736,9 +2001,50 @@ impl QrApp {
             });
         });
         if let Some(icon) = picked_icon {
-            self.set_logo(render::builtin_logo(icon, self.style.fg.c1), tr(icon.label()).to_string());
+            self.set_icon_logo(icon);
             self.style.logo_round = false;
             self.style.logo_bg = LogoBg::Circle;
+        }
+        // Colores y forma del icono.
+        if self.logo_icon.is_some() {
+            card(ui, tr("Color del icono"), |ui| {
+                let items = [
+                    (render::IconShape::Circle, tr("Círculo")),
+                    (render::IconShape::Rounded, tr("Cuadrado redondeado")),
+                    (render::IconShape::None, tr("Sin fondo")),
+                ];
+                segmented(ui, "forma-icono", &items, &mut self.icon_shape);
+                ui.add_space(4.0);
+                let fondo = if self.icon_shape == render::IconShape::None { tr("Color del símbolo") } else { tr("Fondo") };
+                toggle(ui, &mut self.icon_follow, tr("Usar el color del código"));
+                if !self.icon_follow {
+                    ui.horizontal(|ui| {
+                        ui.label(fondo);
+                        color_btn(ui, &mut self.icon_bg);
+                    });
+                    swatches(ui, &FG_SWATCHES, &mut self.icon_bg);
+                }
+                if self.icon_shape != render::IconShape::None {
+                    ui.add_space(4.0);
+                    ui.horizontal(|ui| {
+                        ui.label(tr("Símbolo"));
+                        color_btn(ui, &mut self.icon_fg);
+                    });
+                    swatches(ui, &ICON_FG_SWATCHES, &mut self.icon_fg);
+                }
+            });
+        } else if self.logo_original.is_some() {
+            card(ui, tr("Color de la imagen"), |ui| {
+                toggle(ui, &mut self.img_tint, tr("Pintar mi imagen de un solo color"));
+                hint(ui, tr("Útil para logos de un color: las zonas claras se vuelven transparentes."));
+                if self.img_tint {
+                    ui.horizontal(|ui| {
+                        ui.label(tr("Color"));
+                        color_btn(ui, &mut self.img_tint_color);
+                    });
+                    swatches(ui, &FG_SWATCHES, &mut self.img_tint_color);
+                }
+            });
         }
         if ask {
             self.ask_logo();
@@ -1747,8 +2053,7 @@ impl QrApp {
             self.set_logo(render::sample_logo(), tr("ejemplo").into());
         }
         if remove {
-            self.logo = None;
-            self.logo_gen += 1;
+            self.clear_logo();
         }
         if self.logo.is_none() {
             return;
@@ -2137,7 +2442,10 @@ impl QrApp {
             });
         if let Some(f) = chosen {
             self.file_list = None;
-            if kind == FileKind::Image {
+            if kind == FileKind::Image && self.read_from_list {
+                self.read_from_list = false;
+                self.read_qr_file(&f);
+            } else if kind == FileKind::Image {
                 self.open_logo(&f);
             } else {
                 self.load_design(&f);
@@ -2185,6 +2493,7 @@ impl QrApp {
 impl eframe::App for QrApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.shortcuts(ctx);
+        self.sync_logo();
         // Si cambia la densidad de la pantalla (otro monitor, el teléfono al arrancar), los
         // iconos se vuelven a dibujar a su tamaño real.
         if (ctx.pixels_per_point() - self.icons_ppp).abs() > 0.01 {
@@ -2375,6 +2684,51 @@ fn fit_label(painter: &egui::Painter, center: egui::Pos2, text: &str, size: f32,
     }
     let pos = center - galley.size() * 0.5;
     painter.galley(egui::pos2(pos.x.round(), pos.y.round()), galley, color);
+}
+
+/// Colores rápidos para el símbolo de los iconos (claros y oscuros).
+const ICON_FG_SWATCHES: [Rgba; 8] = [
+    [255, 255, 255, 255],
+    [0, 0, 0, 255],
+    [250, 247, 240, 255],
+    [255, 214, 102, 255],
+    [255, 170, 190, 255],
+    [180, 230, 255, 255],
+    [190, 240, 200, 255],
+    [44, 52, 64, 255],
+];
+
+/// Guarda una imagen en JPG (sobre fondo blanco, calidad 92).
+fn write_jpg(img: &RgbaImage, path: &Path) -> Result<(), String> {
+    let mut rgb = image::RgbImage::new(img.width(), img.height());
+    for (o, p) in rgb.pixels_mut().zip(img.pixels()) {
+        let a = p[3] as f32 / 255.0;
+        for c in 0..3 {
+            o[c] = (p[c] as f32 * a + 255.0 * (1.0 - a)).round() as u8;
+        }
+    }
+    let f = std::fs::File::create(path).map_err(|e| e.to_string())?;
+    let mut w = std::io::BufWriter::new(f);
+    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut w, 92).encode_image(&rgb).map_err(|e| e.to_string())
+}
+
+/// Archivo del historial de contenidos.
+fn history_path() -> PathBuf {
+    platform::data_dir().join("historial.json")
+}
+
+fn load_history() -> Vec<Content> {
+    std::fs::read_to_string(history_path()).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default()
+}
+
+fn save_history(h: &[Content]) {
+    let p = history_path();
+    if let Some(d) = p.parent() {
+        let _ = std::fs::create_dir_all(d);
+    }
+    if let Ok(t) = serde_json::to_string(h) {
+        let _ = std::fs::write(p, t);
+    }
 }
 
 /// Coordenadas de textura completas (0,0)–(1,1).

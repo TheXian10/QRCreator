@@ -14,7 +14,7 @@
 //! | Evento     | iCalendar (`BEGIN:VEVENT ... END:VEVENT`) |
 
 /// Tipo de contenido del QR.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, serde::Serialize, serde::Deserialize)]
 pub enum Kind {
     Text,
     Url,
@@ -74,7 +74,7 @@ impl Kind {
 }
 
 /// Seguridad de una red Wi-Fi.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, serde::Serialize, serde::Deserialize)]
 pub enum WifiSec {
     Wpa,
     Wep,
@@ -82,7 +82,8 @@ pub enum WifiSec {
 }
 
 /// Los campos de todos los tipos de contenido (se conservan al cambiar de tipo).
-#[derive(Clone)]
+#[derive(Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
 pub struct Content {
     pub kind: Kind,
     pub text: String,

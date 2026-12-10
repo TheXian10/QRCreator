@@ -108,6 +108,24 @@ pub fn pick_save(kind: FileKind, title: &str, default_name: &str, filter_name: &
     }
 }
 
+/// Pide una carpeta donde guardar varios archivos. En el móvil se crea una carpeta nueva
+/// dentro de la de la app.
+pub fn pick_folder(title: &str, mobile_name: &str) -> Option<PathBuf> {
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    {
+        let _ = mobile_name;
+        rfd::FileDialog::new().set_title(title).pick_folder()
+    }
+    #[cfg(any(target_os = "android", target_os = "ios"))]
+    {
+        let _ = title;
+        let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+        let d = sub_dir("QR").join(format!("{mobile_name}-{stamp}"));
+        std::fs::create_dir_all(&d).ok()?;
+        Some(d)
+    }
+}
+
 /// Pide al usuario un archivo para abrir. En el móvil devuelve `None`: la interfaz enseña
 /// en su lugar la lista de `list_files`.
 pub fn pick_open(kind: FileKind, title: &str, filter_name: &str) -> Option<PathBuf> {

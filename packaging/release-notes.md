@@ -1,3 +1,22 @@
+## Novedades de la versión 2.5 · What's new in 2.5
+
+- **23 iconos listos para el logo** (antes 9): web, enlace, casa, persona, calendario,
+  cámara, tienda, regalo, café, comida, información, candado, listo, rayo y más.
+- **Elige el color del logo**: color del fondo y del símbolo (o el mismo color del código)
+  y la forma: círculo, cuadrado redondeado o sin fondo. Tu propia imagen también se puede
+  pintar de un solo color.
+- **Leer un QR desde una imagen**: abre una foto o captura con un código y su contenido
+  pasa a la app para rediseñarlo.
+- **Crear varios a la vez**: escribe un contenido por línea y se crea un archivo por cada
+  uno con el mismo diseño (PNG, SVG o JPG).
+- **Recientes**: los últimos contenidos que guardaste o copiaste, para volver a usarlos.
+
+---
+
+- **23 ready-made logo icons**, with **custom colors** (background, symbol or the code color)
+  and shape (circle, rounded square, none); your own image can be recolored too.
+- **Read a QR from an image**, **create many at once** (one per line) and **recent** contents.
+
 ## Novedades de la versión 2.4.5 · What's new in 2.4.5
 
 - **Texto rayado en Android, arreglado de raíz**: el problema no era la letra sino el
