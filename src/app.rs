@@ -483,6 +483,10 @@ impl QrApp {
 
         install_fonts(&cc.egui_ctx);
         apply_theme(&cc.egui_ctx, settings.modo_oscuro);
+        // `--escala <x>`: simula otra densidad de pantalla (para probar cómo se ve en teléfonos).
+        if let Some(z) = args.iter().position(|a| a == "--escala").and_then(|i| args.get(i + 1)).and_then(|v| v.parse::<f32>().ok()) {
+            cc.egui_ctx.set_zoom_factor(z);
+        }
 
         // Iconos de formas, marcos y centros de los ojos.
         let font = load_frame_font();
@@ -1364,15 +1368,17 @@ impl QrApp {
         let p = pal();
         let full = ui.available_rect_before_wrap();
         let collapsed_h = 70.0;
-        let open_h = (full.height() * self.sheet_frac).clamp(220.0_f32.min(full.height() - 60.0), (full.height() - 150.0).max(220.0));
-        let target = if self.sheet_open { open_h } else { collapsed_h };
+        // Alto del cajón abierto, siempre dentro de la pantalla (también si es muy baja).
+        let max_h = (full.height() - 120.0).max(collapsed_h);
+        let open_h = (full.height() * self.sheet_frac).clamp(collapsed_h.min(max_h), max_h);
+        let target = (if self.sheet_open { open_h } else { collapsed_h }).min(full.height().max(0.0));
         let dragging = ui.ctx().is_being_dragged(egui::Id::new("asa-cajon"));
         let sheet_h = ui.ctx().animate_value_with_time(egui::Id::new("alto-cajon"), target, if dragging { 0.0 } else { 0.2 });
 
         // Vista previa (llega un poco por debajo del cajón, que tiene las esquinas redondeadas).
         let preview_rect = egui::Rect::from_min_max(full.min, egui::pos2(full.max.x, full.max.y - sheet_h + 10.0));
         ui.scope_builder(egui::UiBuilder::new().max_rect(preview_rect), |ui| {
-            let size = preview_rect.size() - Vec2::new(0.0, 10.0);
+            let size = (preview_rect.size() - Vec2::new(0.0, 10.0)).max(Vec2::ZERO);
             self.preview(ui, size);
         });
 
@@ -1909,7 +1915,11 @@ impl QrApp {
 
     /// Dibuja la vista previa del QR dentro de un rectángulo de `size` puntos.
     fn preview(&mut self, ui: &mut egui::Ui, size: Vec2) {
+        let size = size.max(Vec2::ZERO);
         let (rect, _) = ui.allocate_exact_size(size, egui::Sense::hover());
+        if size.x < 40.0 || size.y < 40.0 {
+            return;
+        }
         let pl = pal();
         // Fondo de "mesa de trabajo" con una rejilla de puntos muy suave.
         {

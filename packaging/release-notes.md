@@ -1,3 +1,19 @@
+## Novedades de la versión 2.4.5 · What's new in 2.4.5
+
+- **Texto rayado en Android, arreglado de raíz**: el problema no era la letra sino el
+  motor de dibujo. Con OpenGL, muchos teléfonos calculan la posición de cada letra con
+  poca precisión y mezclan trozos de las letras vecinas (rayas como «es|til|os»). La app
+  de Android dibuja ahora con Vulkan (wgpu), el mismo tipo de motor que usa la versión de
+  iPhone, que trabaja con precisión completa.
+- Arreglado un cierre inesperado cuando la pantalla quedaba muy baja (por ejemplo, con el
+  teclado abierto o el teléfono en horizontal).
+
+---
+
+- **Striped text on Android fixed at the root**: the OpenGL renderer lost precision on many
+  phones and mixed in pieces of neighbouring letters. Android now renders with Vulkan (wgpu).
+- Fixed a crash when the screen became very short (keyboard open, landscape).
+
 ## Novedades de la versión 2.4.4 · What's new in 2.4.4
 
 - **Letras arregladas en Android**: se veían con rayas y trozos cortados porque la app

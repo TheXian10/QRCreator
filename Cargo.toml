@@ -1,6 +1,6 @@
 [package]
 name = "creador-qr"
-version = "2.4.4"
+version = "2.4.5"
 edition = "2021"
 description = "Crea códigos QR bonitos sin internet / Create beautiful QR codes offline"
 repository = "https://github.com/TheXian10/QRCreator"
@@ -22,7 +22,7 @@ path = "src/main.rs"
 
 [dependencies]
 # Ventana e interfaz. El motor de dibujo depende del sistema (ver más abajo):
-# OpenGL (glow) en escritorio y Android, Metal (wgpu) en iOS.
+# OpenGL (glow) en escritorio; wgpu en Android (Vulkan) e iOS (Metal).
 eframe = { version = "0.31.1", default-features = false, features = ["default_fonts", "accesskit"] }
 # La capa de ventanas que usa eframe (con sus opciones normales).
 winit = "0.30"
@@ -42,8 +42,10 @@ serde_json = "1"
 sys-locale = "0.3"
 
 # Todo menos iOS: dibujo con OpenGL.
-[target.'cfg(not(target_os = "ios"))'.dependencies]
-eframe = { version = "0.31.1", default-features = false, features = ["glow"] }
+[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies.eframe]
+version = "0.31.1"
+default-features = false
+features = ["glow"]
 
 # Linux: ventanas en Wayland y X11.
 [target.'cfg(target_os = "linux")'.dependencies]
@@ -54,9 +56,11 @@ eframe = { version = "0.31.1", default-features = false, features = ["wayland", 
 rfd = "0.17"
 arboard = "3.7"
 
-# Android: arranque como actividad nativa.
+# Android: arranque como actividad nativa y dibujo con wgpu (Vulkan, o GLES de reserva).
+# Con OpenGL (glow), muchos móviles calculan la posición de las letras con poca precisión
+# y el texto salía rayado y cortado.
 [target.'cfg(target_os = "android")'.dependencies]
-eframe = { version = "0.31.1", default-features = false, features = ["android-native-activity"] }
+eframe = { version = "0.31.1", default-features = false, features = ["android-native-activity", "wgpu"] }
 winit = { version = "0.30", features = ["android-native-activity"] }
 
 

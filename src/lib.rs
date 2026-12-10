@@ -113,7 +113,8 @@ fn android_main(app: winit::platform::android::activity::AndroidApp) {
         platform::set_data_dir(p);
     }
     platform::set_android_app(app.clone());
-    let options = eframe::NativeOptions { android_app: Some(app), ..Default::default() };
+    // wgpu (Vulkan) dibuja el texto con precisión completa; con OpenGL salía rayado.
+    let options = eframe::NativeOptions { android_app: Some(app), renderer: eframe::Renderer::Wgpu, ..Default::default() };
     let _ = eframe::run_native(
         "QR Creator",
         options,
