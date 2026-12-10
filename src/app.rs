@@ -15,6 +15,7 @@
 
 use crate::content::{Content, Kind, WifiSec};
 use crate::i18n::{self, tr, trf, Lang};
+use crate::picker;
 use crate::platform::{self, FileKind};
 use crate::qr::{self, QrError, QrResult};
 use crate::render;
@@ -37,6 +38,9 @@ const COMPACT_WIDTH: f32 = 900.0;
 
 /// Modo oscuro activo (se lee desde las funciones de dibujo sin pasar el estado).
 static DARK: AtomicBool = AtomicBool::new(false);
+
+/// Solo para pruebas: abrir la primera ventana de color que se dibuje.
+static FORCE_COLOR_OPEN: AtomicBool = AtomicBool::new(false);
 
 /// Colores de la interfaz para el tema activo.
 struct Pal {
@@ -244,13 +248,15 @@ enum Tab {
     Colors,
     Logo,
     Frame,
+    /// Leer un código QR desde una foto o imagen.
+    Scan,
     Rules,
     /// Exportar y datos del código (sección del teléfono; en el escritorio es el panel derecho).
     Export,
 }
 
 impl Tab {
-    const ALL: [Tab; 7] = [Tab::Gallery, Tab::Content, Tab::Shapes, Tab::Colors, Tab::Logo, Tab::Frame, Tab::Rules];
+    const ALL: [Tab; 8] = [Tab::Gallery, Tab::Content, Tab::Shapes, Tab::Colors, Tab::Logo, Tab::Frame, Tab::Scan, Tab::Rules];
     fn icon(self) -> &'static str {
         match self {
             Tab::Gallery => "✨",
@@ -260,6 +266,7 @@ impl Tab {
             Tab::Logo => "🖼",
             Tab::Frame => "🏷",
             Tab::Rules => "⚙",
+            Tab::Scan => "📷",
             Tab::Export => "⬇",
         }
     }
@@ -272,6 +279,7 @@ impl Tab {
             Tab::Logo => tr("Logo"),
             Tab::Frame => tr("Marco"),
             Tab::Rules => tr("Reglas"),
+            Tab::Scan => tr("Leer QR"),
             Tab::Export => tr("Guardar"),
         }
     }
@@ -284,6 +292,7 @@ impl Tab {
             Tab::Logo => tr("Tu imagen en el centro del código"),
             Tab::Frame => tr("Una etiqueta que invite a escanear"),
             Tab::Rules => tr("Ajustes técnicos de la norma QR"),
+            Tab::Scan => tr("Lee el contenido de un código desde una foto o imagen"),
             Tab::Export => tr("Descarga o comparte tu código"),
         }
     }
@@ -346,6 +355,29 @@ fn build_icons(ctx: &egui::Context, font: &ab_glyph::FontArc, ppp: f32) -> Icons
             .map(|(i, s)| to_texture(ctx, &format!("ico-logo-{i}"), &render::logo_icon_preview(*s, font, px(34.0))))
             .collect(),
     }
+}
+
+/// Para qué se elige una imagen.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum PickFor {
+    Logo,
+    Scan,
+}
+
+/// Lo leído de un código QR: su texto y la imagen de la que salió.
+struct ScanResult {
+    text: String,
+    preview: egui::TextureHandle,
+}
+
+/// Galería de fotos del teléfono (Android): pide permiso, busca las imágenes y prepara
+/// miniaturas en segundo plano.
+struct Gallery {
+    purpose: PickFor,
+    files: Option<Vec<PathBuf>>,
+    thumbs: std::collections::HashMap<usize, egui::TextureHandle>,
+    rx: Option<std::sync::mpsc::Receiver<(usize, egui::ColorImage)>>,
+    asked: bool,
 }
 
 /// Formatos en los que se puede guardar el QR.
@@ -448,8 +480,18 @@ pub struct QrApp {
     history: Vec<Content>,
     /// Texto de «Crear varios a la vez» (un contenido por línea).
     batch_text: String,
-    /// En el móvil: la imagen elegida de la lista es para leer un QR (no para el logo).
-    read_from_list: bool,
+    /// Para qué es la imagen que se está eligiendo en el selector del sistema (iPhone).
+    pending_pick: Option<PickFor>,
+    /// iPhone: ventana para elegir entre Fotos y Archivos.
+    source_choice: Option<PickFor>,
+    /// Android: galería de fotos del teléfono dentro de la app.
+    gallery: Option<Gallery>,
+    /// Resultado de la última lectura de un QR.
+    scan: Option<ScanResult>,
+    /// Contexto de egui (para crear texturas desde cualquier sitio).
+    egui_ctx: egui::Context,
+    /// La última imagen leída no tenía ningún QR.
+    scan_failed: bool,
     /// Ancho en píxeles de las miniaturas de la galería (sigue al tamaño en pantalla).
     thumb_px: u32,
 }
@@ -522,7 +564,7 @@ impl QrApp {
                 .position(|a| a == "--pestana")
                 .and_then(|i| args.get(i + 1))
                 .and_then(|n| n.parse::<usize>().ok())
-                .and_then(|n| if n == 7 { Some(Tab::Export) } else { Tab::ALL.get(n).copied() })
+                .and_then(|n| if n == 8 { Some(Tab::Export) } else { Tab::ALL.get(n).copied() })
                 .unwrap_or(Tab::Content)
         };
         let style = preset_style(&PRESETS[1]);
@@ -578,7 +620,12 @@ impl QrApp {
             logo_key: String::new(),
             history: load_history(),
             batch_text: String::new(),
-            read_from_list: false,
+            pending_pick: None,
+            source_choice: None,
+            gallery: None,
+            scan: None,
+            egui_ctx: cc.egui_ctx.clone(),
+            scan_failed: false,
         };
         // `--icono <n>`: empieza con un icono listo como logo (para las capturas de prueba).
         if let Some(n) = args.iter().position(|a| a == "--icono").and_then(|i| args.get(i + 1)).and_then(|v| v.parse::<usize>().ok()) {
@@ -586,6 +633,15 @@ impl QrApp {
                 app.set_icon_logo(*icon);
                 app.toast = None;
             }
+        }
+        // `--leer <imagen>`: lee un QR al arrancar (para las capturas de prueba).
+        if let Some(path) = args.iter().position(|a| a == "--leer").and_then(|i| args.get(i + 1)) {
+            app.read_qr_file(Path::new(path));
+            app.toast = None;
+        }
+        // `--color-abierto`: abre la primera ventana de color (para las capturas de prueba).
+        if has("--color-abierto") {
+            FORCE_COLOR_OPEN.store(true, Ordering::Relaxed);
         }
         app
     }
@@ -953,13 +1009,171 @@ impl QrApp {
         self.bump_ecc();
     }
 
-    /// Pide una imagen y lee el código QR que tenga.
-    fn ask_read_qr(&mut self) {
-        if platform::IS_MOBILE {
-            self.read_from_list = true;
-            self.file_list = Some(FileKind::Image);
-        } else if let Some(p) = platform::pick_open(FileKind::Image, tr("Leer un QR desde una imagen…"), tr("Imágenes")) {
-            self.read_qr_file(&p);
+    /// Pide una imagen al sistema: en el escritorio con el cuadro de diálogo, en iPhone con
+    /// Fotos o Archivos y en Android con la galería del teléfono (pidiendo permiso).
+    fn ask_image(&mut self, purpose: PickFor) {
+        if cfg!(target_os = "android") {
+            self.gallery = Some(Gallery { purpose, files: None, thumbs: Default::default(), rx: None, asked: false });
+        } else if picker::SYSTEM_PICKER {
+            self.source_choice = Some(purpose);
+        } else {
+            let title = if purpose == PickFor::Logo { tr("Elegir logo") } else { tr("Leer un QR desde una imagen…") };
+            if let Some(p) = platform::pick_open(FileKind::Image, title, tr("Imágenes")) {
+                self.use_picked(purpose, &p);
+            }
+        }
+    }
+
+    /// Usa la imagen elegida para lo que se pidió.
+    fn use_picked(&mut self, purpose: PickFor, path: &Path) {
+        match purpose {
+            PickFor::Logo => self.open_logo(path),
+            PickFor::Scan => self.read_qr_file(path),
+        }
+    }
+
+    /// iPhone: recoge la imagen que devolvió el selector del sistema.
+    fn poll_system_picker(&mut self) {
+        if let Some(path) = picker::take_picked() {
+            if let Some(purpose) = self.pending_pick.take() {
+                self.use_picked(purpose, &path);
+            }
+        }
+    }
+
+    /// iPhone: ventana para elegir entre Fotos y Archivos.
+    fn source_choice_window(&mut self, ctx: &egui::Context) {
+        let Some(purpose) = self.source_choice else { return };
+        let mut pick = None;
+        let modal = egui::Modal::new(egui::Id::new("origen-imagen")).show(ctx, |ui| {
+            ui.set_width(300.0f32.min(ctx.screen_rect().width() - 48.0));
+            ui.label(RichText::new(tr("¿De dónde quieres la imagen?")).family(bold()).size(17.0));
+            ui.add_space(8.0);
+            let w = ui.available_width();
+            if primary_btn(ui, true, &format!("🖼  {}", tr("Fotos")), Vec2::new(w, 44.0)).clicked() {
+                pick = Some(picker::Source::Photos);
+            }
+            if ui.add(egui::Button::new(format!("📁  {}", tr("Archivos"))).min_size(Vec2::new(w, 44.0))).clicked() {
+                pick = Some(picker::Source::Files);
+            }
+            ui.add_space(4.0);
+            if ui.add(egui::Button::new(tr("Cancelar")).frame(false).min_size(Vec2::new(w, 36.0))).clicked() {
+                ui.close_menu();
+                self.source_choice = None;
+            }
+        });
+        if let Some(src) = pick {
+            self.source_choice = None;
+            self.pending_pick = Some(purpose);
+            picker::open_system_picker(src);
+        } else if modal.should_close() {
+            self.source_choice = None;
+        }
+    }
+
+    /// Android: galería de fotos del teléfono para elegir una (pide permiso la primera vez).
+    fn gallery_window(&mut self, ctx: &egui::Context) {
+        let Some(g) = &mut self.gallery else { return };
+        let mut chosen: Option<PathBuf> = None;
+        let mut close = false;
+        // ¿Hay permiso? (el sistema responde de forma asíncrona: se vuelve a mirar cada poco).
+        #[cfg(target_os = "android")]
+        let granted = picker::android::has_permission();
+        #[cfg(not(target_os = "android"))]
+        let granted = true;
+        if granted && g.files.is_none() {
+            #[cfg(target_os = "android")]
+            let files = picker::android::device_images();
+            #[cfg(not(target_os = "android"))]
+            let files: Vec<PathBuf> = Vec::new();
+            // Miniaturas en segundo plano para no congelar la app.
+            let (tx, rx) = std::sync::mpsc::channel();
+            let list = files.clone();
+            std::thread::spawn(move || {
+                for (i, path) in list.iter().enumerate().take(200) {
+                    if let Ok(img) = image::open(path) {
+                        let t = img.thumbnail(220, 220).to_rgba8();
+                        let ci = egui::ColorImage::from_rgba_unmultiplied([t.width() as usize, t.height() as usize], t.as_raw());
+                        if tx.send((i, ci)).is_err() {
+                            break;
+                        }
+                    }
+                }
+            });
+            g.files = Some(files);
+            g.rx = Some(rx);
+        }
+        if let Some(rx) = &g.rx {
+            while let Ok((i, ci)) = rx.try_recv() {
+                g.thumbs.insert(i, ctx.load_texture(format!("foto-{i}"), ci, egui::TextureOptions::LINEAR));
+            }
+        }
+        ctx.request_repaint_after(Duration::from_millis(250));
+        let screen = ctx.screen_rect();
+        let title = if g.purpose == PickFor::Logo { tr("Elegir logo") } else { tr("Elegir una foto con un QR") };
+        let modal = egui::Modal::new(egui::Id::new("galeria-telefono")).show(ctx, |ui| {
+            let w = (screen.width() - 32.0).min(560.0);
+            ui.set_width(w);
+            ui.horizontal(|ui| {
+                ui.label(RichText::new(title).family(bold()).size(17.0));
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if ui.button(tr("Cerrar")).clicked() {
+                        close = true;
+                    }
+                });
+            });
+            ui.add_space(6.0);
+            if !granted {
+                ui.label(tr("Para mostrarte tus fotos y capturas, la app necesita permiso para leer las imágenes del teléfono. Solo se usan aquí, nada sale del teléfono."));
+                ui.add_space(6.0);
+                if primary_btn(ui, true, tr("Dar permiso"), Vec2::new(w, 42.0)).clicked() {
+                    g.asked = true;
+                    #[cfg(target_os = "android")]
+                    picker::android::request_permission();
+                }
+                if g.asked {
+                    hint(ui, tr("Si no aparece el aviso, activa el permiso de «Fotos y vídeos» de esta app en los ajustes del teléfono."));
+                }
+                return;
+            }
+            let files = g.files.as_deref().unwrap_or(&[]);
+            if files.is_empty() {
+                hint(ui, tr("No encontré fotos ni capturas en el teléfono."));
+                return;
+            }
+            let gap = 6.0;
+            let cols = ((w + gap) / 104.0).floor().max(3.0);
+            let side = ((w - gap * (cols - 1.0)) / cols).floor();
+            egui::ScrollArea::vertical().max_height(screen.height() * 0.65).show(ui, |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    ui.spacing_mut().item_spacing = Vec2::new(gap, gap);
+                    for (i, path) in files.iter().enumerate().take(200) {
+                        let (rect, resp) = ui.allocate_exact_size(Vec2::splat(side), egui::Sense::click());
+                        let painter = ui.painter();
+                        painter.rect_filled(rect, 8.0, pal().field);
+                        if let Some(t) = g.thumbs.get(&i) {
+                            // Recorte cuadrado centrado.
+                            let ts = t.size_vec2();
+                            let m = ts.x.min(ts.y);
+                            let uv = egui::Rect::from_center_size(
+                                egui::pos2(0.5, 0.5),
+                                Vec2::new(m / ts.x, m / ts.y),
+                            );
+                            painter.image(t.id(), rect, uv, Color32::WHITE);
+                        }
+                        if resp.clicked() {
+                            chosen = Some(path.clone());
+                        }
+                    }
+                });
+            });
+        });
+        let purpose = g.purpose;
+        if let Some(path) = chosen {
+            self.gallery = None;
+            self.use_picked(purpose, &path);
+        } else if close || modal.should_close() {
+            self.gallery = None;
         }
     }
 
@@ -972,20 +1186,82 @@ impl QrApp {
                 return;
             }
         };
+        let thumb = image::DynamicImage::ImageRgba8(img.clone()).thumbnail(640, 640).to_rgba8();
+        self.tab = Tab::Scan;
         match render::decode_qr(&img) {
             Some(text) => {
-                let t = text.trim();
-                if (t.starts_with("http://") || t.starts_with("https://")) && !t.contains('\n') {
-                    self.content.kind = Kind::Url;
-                    self.content.url = t.to_string();
-                } else {
-                    self.content.kind = Kind::Text;
-                    self.content.text = text.clone();
-                }
-                self.tab = Tab::Content;
-                self.say(tr("QR leído: su contenido ya está en «Contenido»."), true);
+                self.scan = Some(ScanResult { text, preview: to_texture(&self.preview_ctx(), "lectura", &thumb) });
+                self.scan_failed = false;
             }
-            None => self.say(tr("No encontré ningún código QR en esa imagen."), false),
+            None => {
+                self.scan = None;
+                self.scan_failed = true;
+                self.say(tr("No encontré ningún código QR en esa imagen."), false);
+            }
+        }
+    }
+
+    /// Contexto de egui (para crear texturas fuera de la pintura).
+    fn preview_ctx(&self) -> egui::Context {
+        self.egui_ctx.clone()
+    }
+
+    /// Pasa el texto leído al contenido del código actual.
+    fn apply_scan(&mut self, text: &str) {
+        let t = text.trim();
+        if (t.starts_with("http://") || t.starts_with("https://")) && !t.contains('\n') {
+            self.content.kind = Kind::Url;
+            self.content.url = t.to_string();
+        } else {
+            self.content.kind = Kind::Text;
+            self.content.text = text.to_string();
+        }
+        self.tab = Tab::Content;
+        self.say(tr("Listo: el contenido leído ya está en tu código."), true);
+    }
+
+    /// Sección «Leer QR»: elegir una imagen y ver lo que contiene su código.
+    fn tab_scan(&mut self, ui: &mut egui::Ui) {
+        let mut pick = false;
+        card(ui, tr("Leer un código QR"), |ui| {
+            hint(ui, tr("Elige una foto, una captura de pantalla o cualquier imagen donde se vea un código QR."));
+            ui.add_space(4.0);
+            pick = primary_btn(ui, true, &format!("📷  {}", tr("Elegir imagen…")), Vec2::new(ui.available_width(), 44.0)).clicked();
+        });
+        if pick {
+            self.ask_image(PickFor::Scan);
+        }
+        if self.scan_failed {
+            card(ui, tr("Resultado"), |ui| {
+                warn(ui, tr("No encontré ningún código QR en esa imagen."));
+                hint(ui, tr("Prueba con una imagen más nítida, más cerca o donde el código se vea entero."));
+            });
+        }
+        let mut apply: Option<String> = None;
+        if let Some(r) = &self.scan {
+            card(ui, tr("Resultado"), |ui| {
+                let ts = r.preview.size_vec2();
+                let w = ui.available_width().min(260.0);
+                let k = (w / ts.x).min(200.0 / ts.y);
+                ui.vertical_centered(|ui| {
+                    ui.image((r.preview.id(), ts * k));
+                });
+                ui.add_space(6.0);
+                ui.label(RichText::new(tr("Contenido del código")).small().color(pal().hint));
+                let mut t = r.text.clone();
+                ui.add(egui::TextEdit::multiline(&mut t).desired_rows(3).desired_width(f32::INFINITY).interactive(false));
+                ui.add_space(4.0);
+                let bw = ui.available_width();
+                if primary_btn(ui, true, &format!("✔  {}", tr("Usar en mi código")), Vec2::new(bw, 40.0)).clicked() {
+                    apply = Some(r.text.clone());
+                }
+                if platform::CAN_COPY_IMAGE && ui.add(egui::Button::new(format!("📋  {}", tr("Copiar texto"))).min_size(Vec2::new(bw, 34.0))).clicked() {
+                    ui.ctx().copy_text(r.text.clone());
+                }
+            });
+        }
+        if let Some(t) = apply {
+            self.apply_scan(&t);
         }
     }
 
@@ -1053,11 +1329,7 @@ impl QrApp {
     }
 
     fn ask_logo(&mut self) {
-        if platform::IS_MOBILE {
-            self.file_list = Some(FileKind::Image);
-        } else if let Some(p) = platform::pick_open(FileKind::Image, tr("Elegir logo"), tr("Imágenes")) {
-            self.open_logo(&p);
-        }
+        self.ask_image(PickFor::Logo);
     }
 
     fn open_logo(&mut self, path: &Path) {
@@ -1166,6 +1438,7 @@ impl QrApp {
     fn options_body(&mut self, ui: &mut egui::Ui) {
         match self.tab {
             Tab::Export => self.tab_export(ui),
+            Tab::Scan => self.tab_scan(ui),
             Tab::Gallery => self.tab_gallery(ui),
             Tab::Content => self.tab_content(ui),
             Tab::Shapes => self.tab_shapes(ui),
@@ -1200,6 +1473,11 @@ impl QrApp {
                 if item(ui, format!("{}…", tr("Guardar diseño")), "Ctrl+Mayús+S").clicked() {
                     ui.close_menu();
                     self.save_design();
+                }
+                if item(ui, tr("Leer un QR desde una imagen…").to_string(), "").clicked() {
+                    ui.close_menu();
+                    self.tab = Tab::Scan;
+                    self.ask_image(PickFor::Scan);
                 }
                 ui.separator();
                 for f in ExportFormat::ALL {
@@ -1520,11 +1798,12 @@ impl QrApp {
     }
 
     /// Las cinco secciones de la barra inferior del teléfono.
-    fn phone_sections() -> [(Tab, &'static str, &'static str); 5] {
+    fn phone_sections() -> [(Tab, &'static str, &'static str); 6] {
         [
             (Tab::Gallery, "✨", tr("Diseños")),
             (Tab::Content, "📝", tr("Contenido")),
             (Tab::Shapes, "🎨", tr("Estilo")),
+            (Tab::Scan, "📷", tr("Leer")),
             (Tab::Rules, "⚙", tr("Reglas")),
             (Tab::Export, "⬇", tr("Guardar")),
         ]
@@ -1836,23 +2115,16 @@ impl QrApp {
                 }
             }
         });
-        // Leer un código existente y el historial.
-        let mut read = false;
+        // Historial de contenidos recientes.
         let mut restore: Option<Content> = None;
         let mut clear_hist = false;
-        card(ui, tr("Más opciones"), |ui| {
-            read = ui
-                .add(egui::Button::new(format!("📷  {}", tr("Leer un QR desde una imagen…"))).min_size(Vec2::new(ui.available_width(), 34.0)))
-                .on_hover_text(tr("Abre una foto o captura con un código QR y copia su contenido aquí."))
-                .clicked();
-            if !self.history.is_empty() {
-                ui.add_space(6.0);
-                ui.label(RichText::new(tr("Recientes")).small().color(pal().hint));
+        if !self.history.is_empty() {
+            card(ui, tr("Recientes"), |ui| {
                 for (i, c) in self.history.iter().take(8).enumerate() {
                     let text: String = c.payload().replace('\n', " ").chars().take(60).collect();
                     let label = format!("{}  {}", c.kind.icon(), text);
                     if ui
-                        .add(egui::Button::new(RichText::new(label)).truncate().min_size(Vec2::new(ui.available_width(), 30.0)))
+                        .add(egui::Button::new(RichText::new(label)).truncate().min_size(Vec2::new(ui.available_width(), 34.0)))
                         .on_hover_text(tr("Usar este contenido otra vez"))
                         .clicked()
                     {
@@ -1860,10 +2132,7 @@ impl QrApp {
                     }
                 }
                 clear_hist = ui.small_button(tr("Borrar historial")).clicked();
-            }
-        });
-        if read {
-            self.ask_read_qr();
+            });
         }
         if let Some(c) = restore {
             self.content = c;
@@ -2442,10 +2711,7 @@ impl QrApp {
             });
         if let Some(f) = chosen {
             self.file_list = None;
-            if kind == FileKind::Image && self.read_from_list {
-                self.read_from_list = false;
-                self.read_qr_file(&f);
-            } else if kind == FileKind::Image {
+            if kind == FileKind::Image {
                 self.open_logo(&f);
             } else {
                 self.load_design(&f);
@@ -2585,7 +2851,10 @@ impl eframe::App for QrApp {
         }
 
         self.track_history(ctx);
+        self.poll_system_picker();
         self.file_list_window(ctx);
+        self.source_choice_window(ctx);
+        self.gallery_window(ctx);
         self.about_window(ctx);
         self.show_toast(ctx);
         self.handle_screenshot(ctx);
@@ -3050,10 +3319,67 @@ fn tile_picker<T: Copy + PartialEq>(ui: &mut egui::Ui, items: &[(T, egui::Textur
 
 /// Botón de color que abre el selector.
 fn color_btn(ui: &mut egui::Ui, c: &mut Rgba) {
-    let mut col = Color32::from_rgba_unmultiplied(c[0], c[1], c[2], c[3]);
-    if egui::color_picker::color_edit_button_srgba(ui, &mut col, egui::color_picker::Alpha::OnlyBlend).changed() {
-        *c = col.to_srgba_unmultiplied();
+    let phone = platform::phone_mode() || ui.ctx().screen_rect().width() < COMPACT_WIDTH;
+    if !phone {
+        let mut col = Color32::from_rgba_unmultiplied(c[0], c[1], c[2], c[3]);
+        if egui::color_picker::color_edit_button_srgba(ui, &mut col, egui::color_picker::Alpha::OnlyBlend).changed() {
+            *c = col.to_srgba_unmultiplied();
+        }
+        return;
     }
+    // Teléfono: una muestra grande que abre una ventana con el selector, colores rápidos y
+    // botones claros para terminar (la ventana emergente normal solo se cierra tocando fuera).
+    let (rect, resp) = ui.allocate_exact_size(Vec2::new(48.0, 32.0), egui::Sense::click());
+    let col = Color32::from_rgba_unmultiplied(c[0], c[1], c[2], c[3]);
+    ui.painter().rect_filled(rect, 8.0, col);
+    ui.painter().rect_stroke(rect, 8.0, Stroke::new(1.0f32, pal().card_stroke), egui::StrokeKind::Inside);
+    let open_id = resp.id.with("abierto");
+    let orig_id = resp.id.with("original");
+    let mut open = ui.data(|d| d.get_temp::<bool>(open_id).unwrap_or(false));
+    if resp.clicked() || FORCE_COLOR_OPEN.swap(false, Ordering::Relaxed) {
+        open = true;
+        ui.data_mut(|d| d.insert_temp(orig_id, *c));
+    }
+    if open {
+        let ctx = ui.ctx().clone();
+        let w = (ctx.screen_rect().width() - 48.0).clamp(220.0, 340.0);
+        let mut done = false;
+        let mut cancel = false;
+        let modal = egui::Modal::new(open_id.with("ventana")).show(&ctx, |ui| {
+            ui.set_width(w);
+            ui.label(RichText::new(tr("Elige un color")).family(bold()).size(17.0));
+            ui.add_space(6.0);
+            ui.spacing_mut().slider_width = w - 30.0;
+            ui.spacing_mut().interact_size.y = 34.0;
+            let mut col = Color32::from_rgba_unmultiplied(c[0], c[1], c[2], c[3]);
+            if egui::color_picker::color_picker_color32(ui, &mut col, egui::color_picker::Alpha::OnlyBlend) {
+                *c = col.to_srgba_unmultiplied();
+            }
+            ui.add_space(6.0);
+            let mut quick: Vec<Rgba> = FG_SWATCHES.to_vec();
+            quick.extend_from_slice(&BG_SWATCHES);
+            swatches(ui, &quick, c);
+            ui.add_space(8.0);
+            ui.horizontal(|ui| {
+                let bw = (w - 8.0) / 2.0;
+                if ui.add(egui::Button::new(tr("Cancelar")).min_size(Vec2::new(bw, 42.0))).clicked() {
+                    cancel = true;
+                }
+                if primary_btn(ui, true, tr("Listo"), Vec2::new(bw, 42.0)).clicked() {
+                    done = true;
+                }
+            });
+        });
+        if cancel {
+            if let Some(o) = ui.data(|d| d.get_temp::<Rgba>(orig_id)) {
+                *c = o;
+            }
+            open = false;
+        } else if done || modal.should_close() {
+            open = false;
+        }
+    }
+    ui.data_mut(|d| d.insert_temp(open_id, open));
 }
 
 /// Fila de colores rápidos: un clic pone ese color.

@@ -224,6 +224,12 @@ pub fn phone_mode() -> bool {
 #[cfg(target_os = "android")]
 static ANDROID_APP: OnceLock<winit::platform::android::activity::AndroidApp> = OnceLock::new();
 
+/// La app de Android (para hablar con el sistema).
+#[cfg(target_os = "android")]
+pub fn android_app() -> Option<&'static winit::platform::android::activity::AndroidApp> {
+    ANDROID_APP.get()
+}
+
 /// Guarda la app de Android para poder preguntarle la zona visible y abrir el teclado.
 #[cfg(target_os = "android")]
 pub fn set_android_app(app: winit::platform::android::activity::AndroidApp) {

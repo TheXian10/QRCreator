@@ -16,6 +16,7 @@
 pub mod app;
 pub mod content;
 pub mod i18n;
+pub mod picker;
 pub mod platform;
 pub mod qr;
 pub mod render;

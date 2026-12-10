@@ -1,3 +1,22 @@
+## Novedades de la versión 2.6 · What's new in 2.6
+
+- **Elegir imágenes como en cualquier app**: en iPhone se abre el selector del sistema
+  (Fotos o Archivos); en Android, la app pide permiso para ver tus fotos y te las muestra
+  en una galería para tocar la que quieras. Sirve para el logo y para leer un QR. Ya no
+  hace falta copiar archivos a una carpeta.
+- **«Leer QR», sección propia**: elige una foto o captura, mira el contenido del código y
+  úsalo en tu diseño con un toque.
+- **Selector de color en el teléfono** con botones «Listo» y «Cancelar» (antes solo se
+  cerraba tocando fuera).
+
+---
+
+- **Pick images like any app**: system picker on iPhone (Photos or Files); on Android the
+  app asks for photo permission and shows your photos in a gallery. Used for the logo and
+  for reading a QR.
+- **"Read QR" has its own section**.
+- **Phone color picker** with "Done" and "Cancel" buttons.
+
 ## Novedades de la versión 2.5 · What's new in 2.5
 
 - **23 iconos listos para el logo** (antes 9): web, enlace, casa, persona, calendario,
