@@ -193,10 +193,13 @@ pub enum EyeFrame {
     Octagon,
     Dotted,
     Petal,
+    Squircle,
+    Shield,
+    Bevel,
 }
 
 impl EyeFrame {
-    pub const ALL: [EyeFrame; 9] = [
+    pub const ALL: [EyeFrame; 12] = [
         EyeFrame::Square,
         EyeFrame::Rounded,
         EyeFrame::ExtraRounded,
@@ -206,6 +209,9 @@ impl EyeFrame {
         EyeFrame::Octagon,
         EyeFrame::Dotted,
         EyeFrame::Petal,
+        EyeFrame::Squircle,
+        EyeFrame::Shield,
+        EyeFrame::Bevel,
     ];
     pub fn label(self) -> &'static str {
         match self {
@@ -218,6 +224,9 @@ impl EyeFrame {
             EyeFrame::Octagon => "Octágono",
             EyeFrame::Dotted => "Punteado",
             EyeFrame::Petal => "Pétalo",
+            EyeFrame::Squircle => "Cojín",
+            EyeFrame::Shield => "Escudo",
+            EyeFrame::Bevel => "Esquina cortada",
         }
     }
 }
@@ -238,10 +247,14 @@ pub enum EyeBall {
     Plus,
     Flower,
     Dots,
+    Squircle,
+    Shield,
+    Bevel,
+    Grid4,
 }
 
 impl EyeBall {
-    pub const ALL: [EyeBall; 13] = [
+    pub const ALL: [EyeBall; 17] = [
         EyeBall::Square,
         EyeBall::Rounded,
         EyeBall::Circle,
@@ -255,6 +268,10 @@ impl EyeBall {
         EyeBall::Plus,
         EyeBall::Flower,
         EyeBall::Dots,
+        EyeBall::Squircle,
+        EyeBall::Shield,
+        EyeBall::Bevel,
+        EyeBall::Grid4,
     ];
     pub fn label(self) -> &'static str {
         match self {
@@ -271,6 +288,10 @@ impl EyeBall {
             EyeBall::Plus => "Cruz",
             EyeBall::Flower => "Flor",
             EyeBall::Dots => "Nueve puntos",
+            EyeBall::Squircle => "Cojín",
+            EyeBall::Shield => "Escudo",
+            EyeBall::Bevel => "Esquina cortada",
+            EyeBall::Grid4 => "Cuatro cuadros",
         }
     }
 }

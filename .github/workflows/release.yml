@@ -38,15 +38,15 @@ jobs:
         shell: bash
         run: echo "VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
       - name: Compilar
-        run: cargo build --release --bin creador-qr
+        run: cargo build --release --bin super-qr
       - name: Versión portátil (.zip)
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force dist, portable | Out-Null
-          Copy-Item target\release\creador-qr.exe portable\QRCreator.exe
+          Copy-Item target\release\super-qr.exe portable\SuperQR.exe
           Copy-Item LICENSE portable\LICENSE.txt
           Copy-Item THIRD-PARTY.md portable\THIRD-PARTY.txt
-          Compress-Archive -Path portable\* -DestinationPath "dist\QRCreator-$env:VERSION-Windows-portable.zip"
+          Compress-Archive -Path portable\* -DestinationPath "dist\SuperQR-$env:VERSION-Windows-portable.zip"
       - name: Instalador (Inno Setup)
         shell: pwsh
         run: |
@@ -70,20 +70,20 @@ jobs:
       - name: Paquetes necesarios
         run: sudo apt-get update && sudo apt-get install -y libxkbcommon-dev libwayland-dev libgl1-mesa-dev libx11-dev
       - name: Compilar
-        run: cargo build --release --bin creador-qr
+        run: cargo build --release --bin super-qr
       - name: Archivo .tar.gz
         run: |
-          mkdir -p dist "qr-creator-$VERSION"
-          cp target/release/creador-qr "qr-creator-$VERSION/qr-creator"
-          cp packaging/linux/qr-creator.desktop packaging/icons/icon.png README.md LICENSE THIRD-PARTY.md "qr-creator-$VERSION/"
-          tar -czf "dist/QRCreator-$VERSION-Linux-x86_64.tar.gz" "qr-creator-$VERSION"
+          mkdir -p dist "super-qr-$VERSION"
+          cp target/release/super-qr "super-qr-$VERSION/super-qr"
+          cp packaging/linux/super-qr.desktop packaging/icons/icon.png README.md LICENSE THIRD-PARTY.md "super-qr-$VERSION/"
+          tar -czf "dist/SuperQR-$VERSION-Linux-x86_64.tar.gz" "super-qr-$VERSION"
       - name: Paquete .deb
         run: |
           cargo install cargo-deb --locked
           cargo deb --no-build --no-strip
-          cp target/debian/*.deb "dist/QRCreator-$VERSION-Linux-amd64.deb"
-          dpkg-deb --info "dist/QRCreator-$VERSION-Linux-amd64.deb"
-          dpkg-deb --contents "dist/QRCreator-$VERSION-Linux-amd64.deb"
+          cp target/debian/*.deb "dist/SuperQR-$VERSION-Linux-amd64.deb"
+          dpkg-deb --info "dist/SuperQR-$VERSION-Linux-amd64.deb"
+          dpkg-deb --contents "dist/SuperQR-$VERSION-Linux-amd64.deb"
       - uses: actions/upload-artifact@v4
         with:
           name: linux
@@ -104,15 +104,15 @@ jobs:
         env:
           MACOSX_DEPLOYMENT_TARGET: "11.0"
         run: |
-          cargo build --release --bin creador-qr --target aarch64-apple-darwin
-          cargo build --release --bin creador-qr --target x86_64-apple-darwin
+          cargo build --release --bin super-qr --target aarch64-apple-darwin
+          cargo build --release --bin super-qr --target x86_64-apple-darwin
       - name: Crear la app y la imagen de disco
         run: |
-          APP="dmg/QR Creator.app"
+          APP="dmg/Super QR.app"
           mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" dist
-          lipo -create -output "$APP/Contents/MacOS/creador-qr" \
-            target/aarch64-apple-darwin/release/creador-qr \
-            target/x86_64-apple-darwin/release/creador-qr
+          lipo -create -output "$APP/Contents/MacOS/super-qr" \
+            target/aarch64-apple-darwin/release/super-qr \
+            target/x86_64-apple-darwin/release/super-qr
           sed "s/__VERSION__/$VERSION/g" packaging/macos/Info.plist > "$APP/Contents/Info.plist"
           cp LICENSE "$APP/Contents/Resources/LICENSE.txt"
           cp THIRD-PARTY.md "$APP/Contents/Resources/THIRD-PARTY.md"
@@ -125,34 +125,34 @@ jobs:
           # Firma "ad hoc" (sin cuenta de Apple): necesaria para que abra en Apple Silicon.
           codesign --force --deep -s - "$APP"
           ln -s /Applications dmg/Applications
-          hdiutil create -volname "QR Creator" -srcfolder dmg -ov -format UDZO "dist/QRCreator-$VERSION-macOS.dmg"
+          hdiutil create -volname "Super QR" -srcfolder dmg -ov -format UDZO "dist/SuperQR-$VERSION-macOS.dmg"
       - name: Comprobar la imagen de disco
         run: |
-          DMG="dist/QRCreator-$VERSION-macOS.dmg"
+          DMG="dist/SuperQR-$VERSION-macOS.dmg"
           hdiutil verify "$DMG"
           MNT=$(mktemp -d)
           hdiutil attach "$DMG" -nobrowse -readonly -mountpoint "$MNT"
-          plutil -lint "$MNT/QR Creator.app/Contents/Info.plist"
-          lipo -info "$MNT/QR Creator.app/Contents/MacOS/creador-qr"
-          codesign --verify --deep --strict --verbose=2 "$MNT/QR Creator.app"
+          plutil -lint "$MNT/Super QR.app/Contents/Info.plist"
+          lipo -info "$MNT/Super QR.app/Contents/MacOS/super-qr"
+          codesign --verify --deep --strict --verbose=2 "$MNT/Super QR.app"
           hdiutil detach "$MNT"
       - name: Compilar para iPhone
         env:
           IPHONEOS_DEPLOYMENT_TARGET: "14.0"
-        run: cargo build --release --target aarch64-apple-ios --bin creador-qr
+        run: cargo build --release --target aarch64-apple-ios --bin super-qr
       - name: Crear el .ipa (sin firmar)
         run: |
-          APP="Payload/QR Creator.app"
+          APP="Payload/Super QR.app"
           mkdir -p "$APP" dist
-          cp target/aarch64-apple-ios/release/creador-qr "$APP/"
+          cp target/aarch64-apple-ios/release/super-qr "$APP/"
           sed "s/__VERSION__/$VERSION/g" packaging/ios/Info.plist > "$APP/Info.plist"
           cp packaging/icons/ios/*.png "$APP/"
           cp LICENSE "$APP/LICENSE.txt"
           cp THIRD-PARTY.md "$APP/THIRD-PARTY.md"
           printf 'APPL????' > "$APP/PkgInfo"
           plutil -lint "$APP/Info.plist"
-          lipo -info "$APP/creador-qr"
-          zip -qry "dist/QRCreator-$VERSION-iOS-sin-firmar.ipa" Payload
+          lipo -info "$APP/super-qr"
+          zip -qry "dist/SuperQR-$VERSION-iOS-sin-firmar.ipa" Payload
       - uses: actions/upload-artifact@v4
         with:
           name: macos
@@ -192,7 +192,7 @@ jobs:
             PASS="qrcreator-$(openssl rand -hex 12)"
             keytool -genkeypair -keystore "$RUNNER_TEMP/release.keystore" -alias qrcreator \
               -keyalg RSA -keysize 2048 -validity 10000 \
-              -storepass "$PASS" -keypass "$PASS" -dname "CN=TheXian10, OU=QR Creator, O=TheXian10"
+              -storepass "$PASS" -keypass "$PASS" -dname "CN=TheXian10, OU=Super QR, O=TheXian10"
           fi
           echo "::add-mask::$PASS"
           echo "KS_FILE=$RUNNER_TEMP/release.keystore" >> "$GITHUB_ENV"
@@ -214,7 +214,7 @@ jobs:
         run: |
           BT="$ANDROID_HOME/build-tools/34.0.0"
           mkdir -p dist
-          OUT="dist/QRCreator-$VERSION-Android.apk"
+          OUT="dist/SuperQR-$VERSION-Android.apk"
           "$BT/zipalign" -f -p 4 "$RUNNER_TEMP/sin-firmar.apk" "$RUNNER_TEMP/alineado.apk"
           "$BT/apksigner" sign --ks "$KS_FILE" --ks-pass "pass:$KS_PASSWORD" --key-pass "pass:$KS_PASSWORD" \
             --v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled true --v4-signing-enabled false \
@@ -242,7 +242,7 @@ jobs:
         run: ls -la dist
       - uses: softprops/action-gh-release@v2
         with:
-          name: QR Creator ${{ github.ref_name }}
+          name: Super QR ${{ github.ref_name }}
           body_path: packaging/release-notes.md
           files: dist/*
           fail_on_unmatched_files: false

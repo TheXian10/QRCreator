@@ -21,13 +21,13 @@ jobs:
         include:
           - name: Windows
             os: windows-latest
-            file: target/release/creador-qr.exe
+            file: target/release/super-qr.exe
           - name: Linux
             os: ubuntu-latest
-            file: target/release/creador-qr
+            file: target/release/super-qr
           - name: macOS
             os: macos-latest
-            file: target/release/creador-qr
+            file: target/release/super-qr
     steps:
       - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
@@ -38,10 +38,10 @@ jobs:
       - name: Pruebas
         run: cargo test --release
       - name: Compilar
-        run: cargo build --release --bin creador-qr
+        run: cargo build --release --bin super-qr
       - uses: actions/upload-artifact@v4
         with:
-          name: QRCreator-${{ matrix.name }}
+          name: SuperQR-${{ matrix.name }}
           path: ${{ matrix.file }}
 
   android:
@@ -70,7 +70,7 @@ jobs:
         run: cargo apk build --lib
       - uses: actions/upload-artifact@v4
         with:
-          name: QRCreator-Android
+          name: SuperQR-Android
           path: target/debug/apk/*.apk
 
   ios:
@@ -83,4 +83,4 @@ jobs:
           targets: aarch64-apple-ios
       - uses: Swatinem/rust-cache@v2
       - name: Compilar para iOS
-        run: cargo build --release --target aarch64-apple-ios --bin creador-qr
+        run: cargo build --release --target aarch64-apple-ios --bin super-qr

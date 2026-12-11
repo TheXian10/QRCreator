@@ -1,6 +1,6 @@
 # Componentes de terceros · Third-party components
 
-QR Creator se distribuye bajo la licencia MIT (archivo `LICENSE`). Usa estos componentes
+Super QR se distribuye bajo la licencia MIT (archivo `LICENSE`). Usa estos componentes
 de código abierto, cada uno con su propia licencia:
 
 | Componente | Para qué | Licencia |

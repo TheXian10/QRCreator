@@ -1,9 +1,9 @@
 [package]
-name = "creador-qr"
-version = "2.6.0"
+name = "super-qr"
+version = "3.0.0"
 edition = "2021"
 description = "Crea códigos QR bonitos sin internet / Create beautiful QR codes offline"
-repository = "https://github.com/TheXian10/QRCreator"
+repository = "https://github.com/TheXian10/SuperQR"
 readme = "README.md"
 license = "MIT"
 authors = ["TheXian10"]
@@ -11,13 +11,13 @@ keywords = ["qr", "qrcode", "egui", "generator"]
 categories = ["graphics", "gui"]
 
 [lib]
-name = "qr_creator"
+name = "super_qr"
 path = "src/lib.rs"
 # "cdylib" es lo que Android carga como app nativa.
 crate-type = ["rlib", "cdylib"]
 
 [[bin]]
-name = "creador-qr"
+name = "super-qr"
 path = "src/main.rs"
 
 [dependencies]
@@ -55,6 +55,8 @@ eframe = { version = "0.31.1", default-features = false, features = ["wayland", 
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 rfd = "0.17"
 arboard = "3.7"
+# Cámara web para leer códigos QR en el escritorio.
+nokhwa = { version = "0.10", features = ["input-native"] }
 
 # Android: arranque como actividad nativa y dibujo con wgpu (Vulkan, o GLES de reserva).
 # Con OpenGL (glow), muchos móviles calculan la posición de las letras con poca precisión
@@ -62,8 +64,10 @@ arboard = "3.7"
 [target.'cfg(target_os = "android")'.dependencies]
 eframe = { version = "0.31.1", default-features = false, features = ["android-native-activity", "wgpu"] }
 winit = { version = "0.30", features = ["android-native-activity"] }
-# Pedir el permiso de leer fotos desde Rust.
+# Pedir permisos y abrir enlaces desde Rust.
 jni = "0.21"
+# Cámara del sistema (NDK camera2) y lector de imágenes.
+ndk-sys = { version = "0.6", features = ["media"] }
 
 
 # iOS: dibujo con Metal (wgpu).
@@ -71,8 +75,8 @@ jni = "0.21"
 eframe = { version = "0.31.1", default-features = false, features = ["wgpu"] }
 # Selectores de Fotos y de Archivos del sistema.
 objc2 = "0.5"
-objc2-foundation = { version = "0.2", features = ["NSArray", "NSDictionary", "NSString", "NSURL", "NSObject", "NSThread"] }
-objc2-ui-kit = { version = "0.2", features = ["block2", "UIApplication", "UIResponder", "UIWindow", "UIView", "UIViewController", "UIDocumentPickerViewController", "UIImagePickerController", "UINavigationController"] }
+objc2-foundation = { version = "0.2", features = ["NSArray", "NSData", "NSDictionary", "NSString", "NSURL", "NSObject", "NSThread"] }
+objc2-ui-kit = { version = "0.2", features = ["block2", "UIApplication", "UIResponder", "UIWindow", "UIView", "UIViewController", "UIDocumentPickerViewController", "UIImagePickerController", "UINavigationController", "UIImage"] }
 
 [profile.dev]
 opt-level = 2
@@ -91,10 +95,13 @@ strip = true
 # ── Empaquetado para Android con `cargo apk build --release` (ver README)
 [package.metadata.android]
 package = "io.github.thexian10.qrcreator"
-apk_name = "QRCreator"
-# Iconos de la app (los genera `creador-qr --exportar-iconos packaging/icons`).
+apk_name = "SuperQR"
+# Iconos de la app (los genera `super-qr --exportar-iconos packaging/icons`).
 resources = "packaging/icons/android/res"
 build_targets = ["aarch64-linux-android", "armv7-linux-androideabi", "x86_64-linux-android"]
+
+[[package.metadata.android.uses_permission]]
+name = "android.permission.CAMERA"
 
 [[package.metadata.android.uses_permission]]
 name = "android.permission.READ_MEDIA_IMAGES"
@@ -108,7 +115,7 @@ min_sdk_version = 24
 target_sdk_version = 34
 
 [package.metadata.android.application]
-label = "QR Creator"
+label = "Super QR"
 icon = "@mipmap/ic_launcher"
 
 [package.metadata.android.application.activity]
@@ -116,14 +123,14 @@ config_changes = "orientation|screenSize|screenLayout|keyboardHidden"
 
 # ── Empaquetado para macOS / iOS con `cargo bundle` (ver README)
 [package.metadata.bundle]
-name = "QR Creator"
+name = "Super QR"
 identifier = "io.github.thexian10.qrcreator"
 short_description = "Create beautiful QR codes offline"
 category = "public.app-category.graphics-design"
 
 # ── Paquete .deb para Debian/Ubuntu con `cargo deb` (ver README)
 [package.metadata.deb]
-name = "qr-creator"
+name = "super-qr"
 maintainer = "TheXian10 <TheXian10@users.noreply.github.com>"
 copyright = "2026, TheXian10"
 license-file = ["LICENSE", "0"]
@@ -135,8 +142,8 @@ extended-description = "Crea códigos QR bonitos sin internet, con todas las reg
 depends = "$auto, libxkbcommon0, libxkbcommon-x11-0, libwayland-client0, libwayland-egl1, libx11-6, libx11-xcb1, libxcursor1, libxi6, libxrender1, libegl1, libgl1, libdbus-1-3"
 recommends = "xdg-desktop-portal"
 assets = [
-    ["target/release/creador-qr", "usr/bin/qr-creator", "755"],
-    ["packaging/linux/qr-creator.desktop", "usr/share/applications/qr-creator.desktop", "644"],
-    ["packaging/icons/icon.png", "usr/share/pixmaps/qr-creator.png", "644"],
-    ["THIRD-PARTY.md", "usr/share/doc/qr-creator/THIRD-PARTY.md", "644"],
+    ["target/release/super-qr", "usr/bin/super-qr", "755"],
+    ["packaging/linux/super-qr.desktop", "usr/share/applications/super-qr.desktop", "644"],
+    ["packaging/icons/icon.png", "usr/share/pixmaps/super-qr.png", "644"],
+    ["THIRD-PARTY.md", "usr/share/doc/super-qr/THIRD-PARTY.md", "644"],
 ]

@@ -39,10 +39,37 @@ pub enum Source {
     Photos,
     /// La app Archivos (iCloud Drive, «En mi iPhone»…).
     Files,
+    /// La cámara: hacer una foto en el momento.
+    Camera,
 }
 
 /// `true` si este sistema abre su propio selector de imágenes (iPhone/iPad).
 pub const SYSTEM_PICKER: bool = cfg!(target_os = "ios");
+
+/// Abre un enlace leído de un código QR.
+///
+/// - Android: muestra el aviso del sistema «Abrir con…» para elegir el navegador.
+/// - iPhone/iPad: lo abre en el navegador predeterminado.
+/// - Escritorio: lo abre en el navegador predeterminado (si no hay uno, el sistema pregunta).
+pub fn open_url(url: &str) {
+    #[cfg(target_os = "android")]
+    android::open_url_chooser(url);
+    #[cfg(target_os = "ios")]
+    ios::open_url(url);
+    #[cfg(target_os = "windows")]
+    {
+        // rundll32 no pasa por la consola, así que los caracteres como & no dan problemas.
+        let _ = std::process::Command::new("rundll32").arg("url.dll,FileProtocolHandler").arg(url).spawn();
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let _ = std::process::Command::new("open").arg(url).spawn();
+    }
+    #[cfg(all(unix, not(any(target_os = "macos", target_os = "ios", target_os = "android"))))]
+    {
+        let _ = std::process::Command::new("xdg-open").arg(url).spawn();
+    }
+}
 
 /// Abre el selector del sistema (solo iPhone/iPad; en otros sistemas no hace nada).
 pub fn open_system_picker(source: Source) {
@@ -60,10 +87,11 @@ mod ios {
     use objc2::rc::Retained;
     use objc2::runtime::{AnyObject, NSObject, NSObjectProtocol, ProtocolObject};
     use objc2::{declare_class, msg_send_id, mutability, ClassType, DeclaredClass};
-    use objc2_foundation::{MainThreadMarker, NSArray, NSDictionary, NSString, NSURL};
+    use objc2_foundation::{MainThreadMarker, NSArray, NSData, NSDictionary, NSString, NSURL};
     use objc2_ui_kit::{
         UIApplication, UIDocumentPickerDelegate, UIDocumentPickerMode, UIDocumentPickerViewController,
-        UIImagePickerController, UIImagePickerControllerDelegate, UIImagePickerControllerImageURL,
+        UIImage, UIImageJPEGRepresentation, UIImagePickerController, UIImagePickerControllerDelegate,
+        UIImagePickerControllerImageURL, UIImagePickerControllerOriginalImage,
         UIImagePickerControllerSourceType, UINavigationControllerDelegate, UIViewController,
     };
     use std::cell::RefCell;
@@ -75,7 +103,7 @@ mod ios {
         unsafe impl ClassType for PickerDelegate {
             type Super = NSObject;
             type Mutability = mutability::MainThreadOnly;
-            const NAME: &'static str = "QRCreatorPickerDelegate";
+            const NAME: &'static str = "SuperQRPickerDelegate";
         }
 
         impl DeclaredClass for PickerDelegate {}
@@ -104,6 +132,20 @@ mod ios {
                     let url: &NSURL = unsafe { &*(obj as *const AnyObject as *const NSURL) };
                     if let Some(path) = unsafe { url.path() } {
                         keep(std::path::Path::new(&path.to_string()));
+                    }
+                } else {
+                    // Foto recién hecha con la cámara: no tiene archivo, se guarda en JPG.
+                    let key: &NSString = unsafe { UIImagePickerControllerOriginalImage };
+                    if let Some(obj) = info.get(key) {
+                        let image: &UIImage = unsafe { &*(obj as *const AnyObject as *const UIImage) };
+                        let data = unsafe { UIImageJPEGRepresentation(image, 0.9) };
+                        if !data.is_null() {
+                            let data: &NSData = unsafe { &*data };
+                            let tmp = std::env::temp_dir().join("foto-camara.jpg");
+                            if std::fs::write(&tmp, data.bytes()).is_ok() {
+                                keep(&tmp);
+                            }
+                        }
                     }
                 }
                 unsafe { picker.dismissViewControllerAnimated_completion(true, None) };
@@ -140,15 +182,28 @@ mod ios {
         Some(vc)
     }
 
+    /// Abre un enlace en el navegador predeterminado.
+    pub fn open_url(url: &str) {
+        let Some(mtm) = MainThreadMarker::new() else { return };
+        let app = UIApplication::sharedApplication(mtm);
+        let Some(u) = (unsafe { NSURL::URLWithString(&NSString::from_str(url)) }) else { return };
+        let options = NSDictionary::new();
+        unsafe { app.openURL_options_completionHandler(&u, &options, None) };
+    }
+
     pub fn present(source: Source) {
         let Some(mtm) = MainThreadMarker::new() else { return };
         let Some(top) = top_controller(mtm) else { return };
         let delegate = DELEGATE.with(|d| d.borrow_mut().get_or_insert_with(|| PickerDelegate::new(mtm)).clone());
         unsafe {
             match source {
-                Source::Photos => {
+                Source::Photos | Source::Camera => {
                     let picker = UIImagePickerController::new(mtm);
-                    picker.setSourceType(UIImagePickerControllerSourceType::PhotoLibrary);
+                    picker.setSourceType(if source == Source::Camera {
+                        UIImagePickerControllerSourceType::Camera
+                    } else {
+                        UIImagePickerControllerSourceType::PhotoLibrary
+                    });
                     let obj: &AnyObject = &delegate;
                     picker.setDelegate(Some(obj));
                     top.presentViewController_animated_completion(&picker, true, None);
@@ -206,7 +261,11 @@ pub mod android {
 
     /// ¿Ya dio la persona permiso para leer sus fotos?
     pub fn has_permission() -> bool {
-        let name = permission();
+        has(permission())
+    }
+
+    /// ¿Está concedido este permiso?
+    pub fn has(name: &str) -> bool {
         with_env(|env, act| {
             let s = env.new_string(name)?;
             let r = env.call_method(act, "checkSelfPermission", "(Ljava/lang/String;)I", &[JValue::Object(&s)])?.i()?;
@@ -217,7 +276,33 @@ pub mod android {
 
     /// Muestra el aviso del sistema para pedir el permiso de leer fotos.
     pub fn request_permission() {
-        let name = permission();
+        request(permission());
+    }
+
+    /// Abre el enlace con el aviso del sistema «Abrir con…» (para elegir el navegador).
+    pub fn open_url_chooser(url: &str) {
+        let _ = with_env(|env, act| {
+            let s = env.new_string(url)?;
+            let uri = env.call_static_method("android/net/Uri", "parse", "(Ljava/lang/String;)Landroid/net/Uri;", &[JValue::Object(&s)])?.l()?;
+            let action = env.new_string("android.intent.action.VIEW")?;
+            let intent = env.new_object("android/content/Intent", "(Ljava/lang/String;Landroid/net/Uri;)V", &[JValue::Object(&action), JValue::Object(&uri)])?;
+            let title = env.new_string(crate::i18n::tr("Abrir con…"))?;
+            let chooser = env
+                .call_static_method(
+                    "android/content/Intent",
+                    "createChooser",
+                    "(Landroid/content/Intent;Ljava/lang/CharSequence;)Landroid/content/Intent;",
+                    &[JValue::Object(&intent), JValue::Object(&title)],
+                )?
+                .l()?;
+            env.call_method(&chooser, "addFlags", "(I)Landroid/content/Intent;", &[JValue::Int(0x1000_0000)])?;
+            env.call_method(act, "startActivity", "(Landroid/content/Intent;)V", &[JValue::Object(&chooser)])?;
+            Ok(())
+        });
+    }
+
+    /// Muestra el aviso del sistema para pedir un permiso.
+    pub fn request(name: &str) {
         let _ = with_env(|env, act| {
             let arr = env.new_object_array(1, "java/lang/String", JObject::null())?;
             let s = env.new_string(name)?;

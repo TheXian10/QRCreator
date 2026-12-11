@@ -1,4 +1,6 @@
-# QR Creator · Creador de QR
+<img src="assets/brand/super-qr.jpg" width="128" alt="Super QR">
+
+# Super QR
 
 **Español** · [English](#english)
 
@@ -6,7 +8,7 @@ Crea códigos QR bonitos **sin internet**, con todas las reglas de la norma QR y
 formas de decorarlos. Escrito en Rust con [egui](https://github.com/emilk/egui).
 
 Descarga el programa para tu sistema en
-**[Releases](https://github.com/TheXian10/QRCreator/releases/latest)**.
+**[Releases](https://github.com/TheXian10/SuperQR/releases/latest)**.
 
 ## Qué puede hacer
 
@@ -15,13 +17,16 @@ Descarga el programa para tu sistema en
 - **Todas las reglas de la norma QR** (ISO/IEC 18004): corrección de errores L/M/Q/H,
   versión mínima y máxima (1–40), patrón de máscara automático o fijo (0–7), modo
   numérico, alfanumérico o bytes, marca UTF-8 (ECI 26) y zona silenciosa.
-- **Diseño**: 19 formas de módulos (incluidas «Red», «Orgánico» y «Gotas»), 9 marcos y
-  13 centros para los ojos, colores sólidos o degradados (lineal y radial), fondo
+- **Diseño**: 19 formas de módulos (incluidas «Red», «Orgánico» y «Gotas»), 12 marcos y
+  17 centros para los ojos, colores sólidos o degradados (lineal y radial), fondo
   transparente, esquinas redondeadas, logo en el centro (recortable en círculo) y 7 tipos
   de marco: etiqueta abajo o arriba, borde con texto, burbuja, visor y polaroid.
-- **23 iconos listos** para el centro, con el color de fondo, el del símbolo y la forma
-  que elijas; tu propia imagen también se puede pintar de un solo color.
-- **Leer un QR desde una imagen**, **crear varios a la vez** (uno por línea) y lista de
+- **35 iconos listos** para el centro, con sus propios colores (fondo y símbolo, sin cambiar
+  los del código) y la forma que elijas; tu propia imagen también se puede pintar de un
+  solo color.
+- **Leer un QR con la cámara** (la del teléfono o la webcam del ordenador) **o desde una
+  foto**; si el código tiene un enlace, la app ofrece abrirlo en el navegador.
+- **Crear varios a la vez** (uno por línea) y lista de
   **recientes**.
 - **31 diseños listos** en una galería con miniaturas y categorías, y el botón
   **«Sorpréndeme»**, que crea un diseño al azar que se puede leer.
@@ -40,7 +45,7 @@ Descarga el programa para tu sistema en
 
 ## Descargar e instalar
 
-Descarga la última versión en **[Releases](https://github.com/TheXian10/QRCreator/releases/latest)**:
+Descarga la última versión en **[Releases](https://github.com/TheXian10/SuperQR/releases/latest)**:
 
 | Sistema | Archivo |
 |---|---|
@@ -57,8 +62,8 @@ Las instrucciones de instalación de cada sistema están en la página de cada v
 Cambia `version` en `Cargo.toml`, sube los cambios y crea una etiqueta:
 
 ```bash
-git tag v2.0.1
-git push origin v2.0.1
+git tag v3.0.1
+git push origin v3.0.1
 ```
 
 GitHub Actions compila todo y publica la versión (`.github/workflows/release.yml`).
@@ -142,6 +147,8 @@ licencias están en `THIRD-PARTY.md`.
 | `src/content.rs` | Plantillas: Wi-Fi, contacto, evento… |
 | `src/style.rs` | Opciones de diseño, reglas y diseños de la galería |
 | `src/render.rs` | Dibuja el QR (PNG y SVG) y comprueba que se pueda leer |
+| `src/camera.rs` | Lee códigos QR con la cámara o la webcam |
+| `src/picker.rs` | Selectores de fotos y archivos del sistema, abrir enlaces |
 | `src/i18n.rs` | Traducciones de la interfaz |
 | `src/platform.rs` | Diferencias entre escritorio y móvil |
 
@@ -162,18 +169,19 @@ of ways to decorate them. Written in Rust with [egui](https://github.com/emilk/e
 ### Features
 
 - **Download**: installers for Windows, Linux, macOS, Android and iOS on the
-  [Releases](https://github.com/TheXian10/QRCreator/releases/latest) page.
+  [Releases](https://github.com/TheXian10/SuperQR/releases/latest) page.
 - **Content**: web link, text, Wi-Fi, contact (vCard), email, phone, SMS, WhatsApp,
   location and calendar event.
 - **Every QR standard rule** (ISO/IEC 18004): error correction L/M/Q/H, minimum and
   maximum version (1–40), automatic or fixed mask pattern (0–7), numeric, alphanumeric
   or byte mode, UTF-8 marker (ECI 26) and quiet zone.
-- **Design**: 19 module shapes, 9 eye frames and 13 eye centers, solid or gradient colors
+- **Design**: 19 module shapes, 12 eye frames and 17 eye centers, solid or gradient colors
   (linear and radial), transparent background, rounded corners, a logo in the middle
   (optionally cropped into a circle) and 7 frame types: label below/above, border with
   text, speech bubble, viewfinder and instant photo.
-- **9 ready-made center icons** (Wi-Fi, location, mail, phone, chat, video, music, heart,
-  star) for when you don't have a logo.
+- **35 ready-made center icons** with their own colors, independent from the code's.
+- **Read a QR with the camera** (phone camera or computer webcam) **or from a photo**, and
+  open the link in your browser.
 - **31 ready-made designs** in a gallery with categories, plus a **"Surprise me"** button
   that creates a random design that still scans.
 - **Undo and redo** (Ctrl+Z / Ctrl+Y) and more shortcuts: Ctrl+S saves, Ctrl+Shift+C copies,

@@ -4,13 +4,13 @@
 <plist version="1.0">
 <dict>
     <key>CFBundleName</key>
-    <string>QR Creator</string>
+    <string>Super QR</string>
     <key>CFBundleDisplayName</key>
-    <string>QR Creator</string>
+    <string>Super QR</string>
     <key>CFBundleIdentifier</key>
     <string>io.github.thexian10.qrcreator</string>
     <key>CFBundleExecutable</key>
-    <string>creador-qr</string>
+    <string>super-qr</string>
     <key>CFBundleIconFile</key>
     <string>AppIcon</string>
     <key>CFBundlePackageType</key>
@@ -35,5 +35,7 @@
     <string>public.app-category.graphics-design</string>
     <key>NSHighResolutionCapable</key>
     <true/>
+    <key>NSCameraUsageDescription</key>
+    <string>Para leer códigos QR con la cámara. La imagen no sale de tu Mac.</string>
 </dict>
 </plist>

@@ -1,3 +1,31 @@
+## Novedades de la versión 3.0 · What's new in 3.0
+
+- **Ahora se llama Super QR**, con su logo nuevo (el icono de la app, del instalador y del
+  teléfono). Si ya tenías la app instalada, se actualiza sola y conserva tus ajustes.
+- **Leer un QR con la cámara**: en la sección «Leer» hay una opción nueva que abre la
+  cámara del teléfono o la webcam del ordenador y lee el código en cuanto aparece. La
+  primera vez el sistema pide permiso. En iPhone se abre la cámara del sistema para hacer
+  la foto.
+- **Abrir el enlace leído**: si el código (leído por cámara o por foto) tiene un enlace,
+  la app pregunta si quieres abrirlo en el navegador. En Android puedes elegir con qué
+  navegador abrirlo.
+- **12 iconos nuevos para el logo** (35 en total): campana, marcador, maletín, libro, lupa,
+  avión, sol, luna, huella, etiqueta, descuento y más.
+- **Color del logo independiente**: el logo tiene sus propios colores y cambiarlos no
+  cambia los del código.
+- **Nuevos estilos de ojos**: marcos «Cojín», «Escudo» y «Esquina cortada», y centros con
+  esas formas y «Cuatro cuadros» (12 marcos y 17 centros en total).
+
+---
+
+- **Now called Super QR**, with its new logo. Existing installs update in place and keep
+  their settings.
+- **Read a QR with the camera** (phone camera or computer webcam; permission is asked the
+  first time).
+- **Open the link you read** in your browser; on Android you can choose which browser.
+- **12 new logo icons** (35 in total) and **independent logo colors**.
+- **New eye styles**: Cushion, Shield, Cut corner and Four squares.
+
 ## Novedades de la versión 2.6 · What's new in 2.6
 
 - **Elegir imágenes como en cualquier app**: en iPhone se abre el selector del sistema
@@ -188,9 +216,9 @@ desinstálalo primero (las versiones antiguas estaban firmadas de otra manera).
 
 - **Windows**: abre el instalador. Si Windows SmartScreen avisa, pulsa *Más información →
   Ejecutar de todas formas* (el programa no está firmado con un certificado de pago).
-- **Linux**: `sudo apt install ./QRCreator-…-Linux-amd64.deb`, o descomprime el `.tar.gz`
-  y ejecuta `./qr-creator`.
-- **macOS**: abre el `.dmg` y arrastra *QR Creator* a *Aplicaciones*. La primera vez, haz
+- **Linux**: `sudo apt install ./SuperQR-…-Linux-amd64.deb`, o descomprime el `.tar.gz`
+  y ejecuta `./super-qr`.
+- **macOS**: abre el `.dmg` y arrastra *Super QR* a *Aplicaciones*. La primera vez, haz
   clic derecho en la app → *Abrir* (no está notarizada por Apple).
 - **Android**: abre el `.apk` en el teléfono y permite instalar apps de origen desconocido.
 - **iOS**: Apple no permite instalar apps sin firmar directamente. Instala el `.ipa` con
@@ -201,9 +229,9 @@ desinstálalo primero (las versiones antiguas estaban firmadas de otra manera).
 
 - **Windows**: run the installer. If SmartScreen warns you, click *More info → Run anyway*
   (the app isn't signed with a paid certificate).
-- **Linux**: `sudo apt install ./QRCreator-…-Linux-amd64.deb`, or extract the `.tar.gz` and
-  run `./qr-creator`.
-- **macOS**: open the `.dmg` and drag *QR Creator* to *Applications*. The first time,
+- **Linux**: `sudo apt install ./SuperQR-…-Linux-amd64.deb`, or extract the `.tar.gz` and
+  run `./super-qr`.
+- **macOS**: open the `.dmg` and drag *Super QR* to *Applications*. The first time,
   right-click the app → *Open* (it isn't notarized by Apple).
 - **Android**: open the `.apk` on your phone and allow installing unknown apps.
 - **iOS**: Apple doesn't allow installing unsigned apps directly. Install the `.ipa` with

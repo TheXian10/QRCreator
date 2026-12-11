@@ -4,26 +4,26 @@
 ; Las rutas son relativas a esta carpeta.
 
 #ifndef AppVersion
-  #define AppVersion "2.6.0"
+  #define AppVersion "3.0.0"
 #endif
 
 [Setup]
 AppId={{7E1F3C52-9B4A-4D8E-A6B1-2C5D9F0E8A31}
-AppName=QR Creator
+AppName=Super QR
 AppVersion={#AppVersion}
-AppVerName=QR Creator {#AppVersion}
+AppVerName=Super QR {#AppVersion}
 AppPublisher=TheXian10
-AppPublisherURL=https://github.com/TheXian10/QRCreator
-AppSupportURL=https://github.com/TheXian10/QRCreator/issues
-DefaultDirName={autopf}\QR Creator
-DefaultGroupName=QR Creator
+AppPublisherURL=https://github.com/TheXian10/SuperQR
+AppSupportURL=https://github.com/TheXian10/SuperQR/issues
+DefaultDirName={autopf}\Super QR
+DefaultGroupName=Super QR
 DisableProgramGroupPage=yes
 ; Se instala sin pedir permisos de administrador (para el usuario actual);
 ; el instalador ofrece instalar para todos si se prefiere.
 PrivilegesRequired=lowest
 PrivilegesRequiredOverridesAllowed=dialog
 OutputDir=..\..\dist
-OutputBaseFilename=QRCreator-{#AppVersion}-Windows-Instalador
+OutputBaseFilename=SuperQR-{#AppVersion}-Windows-Instalador
 SetupIconFile=..\icons\icon.ico
 LicenseFile=..\..\LICENSE
 AppCopyright=Copyright (c) 2026 TheXian10
@@ -44,14 +44,20 @@ Name: "french"; MessagesFile: "compiler:Languages\French.isl"
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
 
 [Files]
-Source: "..\..\target\release\creador-qr.exe"; DestDir: "{app}"; DestName: "QRCreator.exe"; Flags: ignoreversion
+Source: "..\..\target\release\super-qr.exe"; DestDir: "{app}"; DestName: "SuperQR.exe"; Flags: ignoreversion
 Source: "..\icons\icon.ico"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\..\LICENSE"; DestDir: "{app}"; DestName: "LICENSE.txt"; Flags: ignoreversion
 Source: "..\..\THIRD-PARTY.md"; DestDir: "{app}"; DestName: "THIRD-PARTY.txt"; Flags: ignoreversion
 
+[InstallDelete]
+; El programa se llamaba QRCreator.exe antes de la versión 3.0.
+Type: files; Name: "{app}\QRCreator.exe"
+Type: files; Name: "{autoprograms}\QR Creator.lnk"
+Type: files; Name: "{autodesktop}\QR Creator.lnk"
+
 [Icons]
-Name: "{autoprograms}\QR Creator"; Filename: "{app}\QRCreator.exe"; IconFilename: "{app}\icon.ico"
-Name: "{autodesktop}\QR Creator"; Filename: "{app}\QRCreator.exe"; IconFilename: "{app}\icon.ico"; Tasks: desktopicon
+Name: "{autoprograms}\Super QR"; Filename: "{app}\SuperQR.exe"; IconFilename: "{app}\icon.ico"
+Name: "{autodesktop}\Super QR"; Filename: "{app}\SuperQR.exe"; IconFilename: "{app}\icon.ico"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\QRCreator.exe"; Description: "{cm:LaunchProgram,QR Creator}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\SuperQR.exe"; Description: "{cm:LaunchProgram,Super QR}"; Flags: nowait postinstall skipifsilent

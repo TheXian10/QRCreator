@@ -224,6 +224,59 @@ fn cross(cx: f32, cy: f32, e: f32, a: f32) -> Prim {
     }
 }
 
+/// «Cojín» (superelipse): un cuadrado de lados ligeramente curvos y esquinas suaves.
+fn squircle(x: f32, y: f32, size: f32) -> Prim {
+    let (cx, cy, r) = (x + size * 0.5, y + size * 0.5, size * 0.5);
+    let mut v = Vec::with_capacity(72);
+    for k in 0..72 {
+        let a = k as f32 / 72.0 * std::f32::consts::TAU;
+        let (c, s) = (a.cos(), a.sin());
+        // Exponente 2/n con n = 5: lados casi rectos, esquinas redondas.
+        v.push((cx + r * c.signum() * c.abs().powf(0.4), cy + r * s.signum() * s.abs().powf(0.4)));
+    }
+    Prim::Poly(v)
+}
+
+/// Escudo: lados rectos arriba y una punta redondeada abajo.
+fn shield(x: f32, y: f32, size: f32) -> Prim {
+    let s = size;
+    let mut v = vec![(x, y), (x + s, y), (x + s, y + 0.5 * s)];
+    // Curva del lado derecho hasta la punta y del izquierdo de vuelta.
+    for k in 1..=10 {
+        let t = k as f32 / 10.0;
+        let (p0, p1, p2) = ((x + s, y + 0.5 * s), (x + s, y + 0.9 * s), (x + 0.5 * s, y + s));
+        v.push(quad(p0, p1, p2, t));
+    }
+    for k in 1..10 {
+        let t = k as f32 / 10.0;
+        let (p0, p1, p2) = ((x + 0.5 * s, y + s), (x, y + 0.9 * s), (x, y + 0.5 * s));
+        v.push(quad(p0, p1, p2, t));
+    }
+    v.push((x, y + 0.5 * s));
+    Prim::Poly(v)
+}
+
+/// Punto de una curva cuadrática.
+fn quad(p0: (f32, f32), p1: (f32, f32), p2: (f32, f32), t: f32) -> (f32, f32) {
+    let u = 1.0 - t;
+    (u * u * p0.0 + 2.0 * u * t * p1.0 + t * t * p2.0, u * u * p0.1 + 2.0 * u * t * p1.1 + t * t * p2.1)
+}
+
+/// Cuadrado con la esquina exterior cortada en diagonal (la esquina depende del ojo).
+fn bevel(x: f32, y: f32, size: f32, cut: f32, mx: bool, my: bool) -> Prim {
+    let (x1, y1) = (x + size, y + size);
+    let pts = match (mx, my) {
+        // Arriba a la izquierda.
+        (false, false) => vec![(x + cut, y), (x1, y), (x1, y1), (x, y1), (x, y + cut)],
+        // Arriba a la derecha.
+        (true, false) => vec![(x, y), (x1 - cut, y), (x1, y + cut), (x1, y1), (x, y1)],
+        // Abajo a la izquierda.
+        (false, true) => vec![(x, y), (x1, y), (x1, y1), (x + cut, y1), (x, y1 - cut)],
+        (true, true) => vec![(x, y), (x1, y), (x1, y1 - cut), (x1 - cut, y1), (x, y1)],
+    };
+    Prim::Poly(pts)
+}
+
 /// Rectángulo con el mismo radio en las cuatro esquinas.
 fn rr(x: f32, y: f32, w: f32, h: f32, r: f32) -> Prim {
     Prim::RRect { x, y, w, h, r: [r; 4] }
@@ -332,6 +385,9 @@ fn eye_prims(frame: EyeFrame, ball: EyeBall, x: f32, y: f32, mx: bool, my: bool)
         EyeFrame::Leaf => vec![fr([3.2, 0.0, 3.2, 0.0], [2.2, 0.0, 2.2, 0.0])],
         EyeFrame::Drop => vec![fr([3.2, 3.2, 0.0, 3.2], [2.2, 2.2, 0.0, 2.2])],
         EyeFrame::Petal => vec![fr([3.4, 0.7, 0.7, 0.7], [2.4, 0.3, 0.3, 0.3])],
+        EyeFrame::Squircle => vec![Prim::Ring(Box::new(squircle(x, y, 7.0)), Box::new(squircle(x + 1.0, y + 1.0, 5.0)))],
+        EyeFrame::Shield => vec![Prim::Ring(Box::new(shield(x, y, 7.0)), Box::new(shield(x + 1.0, y + 1.0, 5.0)))],
+        EyeFrame::Bevel => vec![Prim::Ring(Box::new(bevel(x, y, 7.0, 2.4, mx, my)), Box::new(bevel(x + 1.0, y + 1.0, 5.0, 1.8, mx, my)))],
         EyeFrame::Octagon => vec![Prim::Ring(
             Box::new(octagon(x, y, 7.0, 2.1)),
             Box::new(octagon(x + 1.0, y + 1.0, 5.0, 1.5)),
@@ -364,6 +420,18 @@ fn eye_prims(frame: EyeFrame, ball: EyeBall, x: f32, y: f32, mx: bool, my: bool)
             return (frames, v);
         }
         EyeBall::Plus => plus(bcx, bcy, 1.62, 0.6),
+        EyeBall::Squircle => squircle(bx, by, 3.0),
+        EyeBall::Shield => shield(bx, by, 3.0),
+        EyeBall::Bevel => bevel(bx, by, 3.0, 1.1, mx, my),
+        EyeBall::Grid4 => {
+            let v = vec![
+                rr(bx, by, 1.42, 1.42, 0.35),
+                rr(bx + 1.58, by, 1.42, 1.42, 0.35),
+                rr(bx, by + 1.58, 1.42, 1.42, 0.35),
+                rr(bx + 1.58, by + 1.58, 1.42, 1.42, 0.35),
+            ];
+            return (frames, v);
+        }
         EyeBall::Flower => {
             // Flor de seis pétalos: el radio sube y baja con el ángulo.
             let mut v = Vec::with_capacity(60);
@@ -404,9 +472,11 @@ fn icon_from(prims: Vec<Prim>, w: f32, font: &ab_glyph::FontArc, px: u32) -> Rgb
     rasterize(&scene, None, font, px)
 }
 
-/// El icono de la aplicación: un cuadrado redondeado con degradado violeta y un QR blanco
-/// estilizado (tres ojos redondeados y algunos puntos). Se usa para la ventana, los
-/// instaladores y las apps de móvil.
+/// El logo de Super QR (imagen cuadrada de 1024 px que diseñó la autora de la app).
+const BRAND_LOGO: &[u8] = include_bytes!("../assets/brand/super-qr.jpg");
+
+/// El icono de la aplicación: el logo de Super QR con las esquinas redondeadas. Se usa
+/// para la ventana, la barra de la app, los instaladores y las apps de móvil.
 pub fn app_icon(px: u32) -> RgbaImage {
     icon_impl(px, false)
 }
@@ -414,41 +484,37 @@ pub fn app_icon(px: u32) -> RgbaImage {
 /// Como `app_icon`, pero `full` llena todo el cuadrado sin esquinas transparentes (iOS
 /// redondea él mismo las esquinas y no admite transparencia).
 fn icon_impl(px: u32, full: bool) -> RgbaImage {
-    let w = 24.0;
-    let mut white = Vec::new();
-    for (x, y) in [(4.0, 4.0), (13.0, 4.0), (4.0, 13.0)] {
-        let (f, b) = eye_prims(EyeFrame::Rounded, EyeBall::Rounded, x, y, false, false);
-        white.extend(f);
-        white.extend(b);
+    let px = px.max(1);
+    let logo = image::load_from_memory(BRAND_LOGO).expect("logo interno").to_rgba8();
+    if full {
+        return image::imageops::resize(&logo, px, px, image::imageops::FilterType::Lanczos3);
     }
-    // Puntos del cuadrante de abajo a la derecha.
-    for (x, y) in [(13, 13), (15, 13), (17, 14), (13, 15), (14, 17), (16, 16), (18, 18), (16, 19), (13, 19), (19, 16)] {
-        white.push(Prim::Circle { cx: x as f32 + 0.5, cy: y as f32 + 0.5, r: 0.62 });
+    // Un pequeño margen y esquinas redondeadas (como los iconos de escritorio y Android).
+    let margin = (px as f32 * 0.025).round() as u32;
+    let inner = px.saturating_sub(margin * 2).max(1);
+    let small = image::imageops::resize(&logo, inner, inner, image::imageops::FilterType::Lanczos3);
+    let mut out = RgbaImage::new(px, px);
+    let r = inner as f32 * 0.225;
+    let n = inner as f32;
+    for (x, y, p) in small.enumerate_pixels() {
+        // Distancia al borde del cuadrado redondeado, con medio píxel de suavizado.
+        let (cx, cy) = (x as f32 + 0.5, y as f32 + 0.5);
+        let dx = (r - cx).max(cx - (n - r)).max(0.0);
+        let dy = (r - cy).max(cy - (n - r)).max(0.0);
+        let d = (dx * dx + dy * dy).sqrt() - r;
+        let cover = (0.5 - d).clamp(0.0, 1.0);
+        if cover > 0.0 {
+            let mut q = *p;
+            q[3] = (q[3] as f32 * cover).round() as u8;
+            out.put_pixel(x + margin, y + margin, q);
+        }
     }
-    let scene = Scene {
-        w,
-        h: w,
-        layers: vec![
-            Layer {
-                prims: vec![if full { rr(0.0, 0.0, w, w, 0.0) } else { rr(0.6, 0.6, w - 1.2, w - 1.2, 5.4) }],
-                fill: Fill::linear([110, 96, 255, 255], [72, 52, 212, 255], 60.0),
-                gbox: (0.0, 0.0, w, w),
-            },
-            Layer { prims: white, fill: Fill::solid([255, 255, 255, 255]), gbox: (0.0, 0.0, w, w) },
-        ],
-        logo_box: None,
-        logo_round: false,
-        text: None,
-        qr_origin: (0.0, 0.0),
-        qr_size: 1,
-    };
-    let font = ab_glyph::FontArc::try_from_slice(epaint_default_fonts::UBUNTU_LIGHT).expect("fuente interna");
-    rasterize(&scene, None, &font, px)
+    out
 }
 
 /// Escribe todos los iconos que necesitan los instaladores en una carpeta:
 /// `icon.png` (1024 px), `icon.ico` (Windows, varios tamaños), los `mipmap-*` de Android
-/// y los iconos de iOS. Se usa con `creador-qr --exportar-iconos <carpeta>`.
+/// y los iconos de iOS. Se usa con `super-qr --exportar-iconos <carpeta>`.
 pub fn export_icons(dir: &std::path::Path) -> Result<(), String> {
     use image::codecs::ico::{IcoEncoder, IcoFrame};
     let e = |x: image::ImageError| x.to_string();
@@ -1323,10 +1389,22 @@ pub enum LogoIcon {
     Lock,
     Check,
     Bolt,
+    Bell,
+    Bookmark,
+    Briefcase,
+    Book,
+    Search,
+    Plane,
+    Sun,
+    Moon,
+    Leaf,
+    Paw,
+    Tag,
+    Percent,
 }
 
 impl LogoIcon {
-    pub const ALL: [LogoIcon; 23] = [
+    pub const ALL: [LogoIcon; 35] = [
         LogoIcon::Globe,
         LogoIcon::Link,
         LogoIcon::Wifi,
@@ -1350,6 +1428,18 @@ impl LogoIcon {
         LogoIcon::Bolt,
         LogoIcon::Heart,
         LogoIcon::Star,
+        LogoIcon::Bell,
+        LogoIcon::Bookmark,
+        LogoIcon::Briefcase,
+        LogoIcon::Book,
+        LogoIcon::Search,
+        LogoIcon::Plane,
+        LogoIcon::Sun,
+        LogoIcon::Moon,
+        LogoIcon::Leaf,
+        LogoIcon::Paw,
+        LogoIcon::Tag,
+        LogoIcon::Percent,
     ];
     /// Nombre en español (la interfaz lo traduce).
     pub fn label(self) -> &'static str {
@@ -1377,6 +1467,18 @@ impl LogoIcon {
             LogoIcon::Lock => "Candado",
             LogoIcon::Check => "Listo",
             LogoIcon::Bolt => "Rayo",
+            LogoIcon::Bell => "Campana",
+            LogoIcon::Bookmark => "Marcador",
+            LogoIcon::Briefcase => "Maletín",
+            LogoIcon::Book => "Libro",
+            LogoIcon::Search => "Buscar",
+            LogoIcon::Plane => "Avión",
+            LogoIcon::Sun => "Sol",
+            LogoIcon::Moon => "Luna",
+            LogoIcon::Leaf => "Hoja",
+            LogoIcon::Paw => "Huella",
+            LogoIcon::Tag => "Etiqueta",
+            LogoIcon::Percent => "Descuento",
         }
     }
 }
@@ -1497,6 +1599,76 @@ fn icon_glyph(icon: LogoIcon) -> Vec<Prim> {
         ],
         LogoIcon::Check => vec![Prim::Poly(vec![(5.2, 12.6), (7.4, 10.4), (10.4, 13.4), (16.6, 7.2), (18.8, 9.4), (10.4, 17.8)])],
         LogoIcon::Bolt => vec![Prim::Poly(vec![(13.6, 3.6), (6.4, 13.4), (11.4, 13.4), (10.4, 20.4), (17.6, 10.4), (12.6, 10.4)])],
+        LogoIcon::Bell => vec![
+            Prim::RRect { x: 6.6, y: 6.6, w: 10.8, h: 9.8, r: [5.4, 5.4, 0.6, 0.6] },
+            rr(4.8, 15.4, 14.4, 2.2, 1.1),
+            Prim::Circle { cx: 12.0, cy: 19.0, r: 1.7 },
+            Prim::Circle { cx: 12.0, cy: 5.4, r: 1.4 },
+        ],
+        LogoIcon::Bookmark => vec![Prim::Poly(vec![(7.0, 4.4), (17.0, 4.4), (17.0, 19.8), (12.0, 16.0), (7.0, 19.8)])],
+        LogoIcon::Briefcase => vec![
+            rr(4.2, 8.4, 15.6, 10.8, 1.8),
+            Prim::Ring(Box::new(rr(8.6, 4.8, 6.8, 5.0, 1.4)), Box::new(rr(10.1, 6.3, 3.8, 3.6, 0.6))),
+        ],
+        LogoIcon::Book => vec![
+            Prim::Poly(vec![(4.0, 6.2), (11.2, 5.4), (11.2, 19.0), (4.0, 19.6)]),
+            Prim::Poly(vec![(12.8, 5.4), (20.0, 6.2), (20.0, 19.6), (12.8, 19.0)]),
+        ],
+        LogoIcon::Search => vec![
+            Prim::Ring(Box::new(Prim::Circle { cx: 10.4, cy: 10.4, r: 5.8 }), Box::new(Prim::Circle { cx: 10.4, cy: 10.4, r: 3.8 })),
+            Prim::Poly(vec![(14.0, 15.6), (15.6, 14.0), (20.0, 18.4), (18.4, 20.0)]),
+        ],
+        LogoIcon::Plane => vec![Prim::Poly(vec![
+            (12.0, 3.6), (13.2, 5.0), (13.2, 9.6), (20.4, 13.6), (20.4, 15.4), (13.2, 13.4), (13.2, 17.2), (15.6, 18.8),
+            (15.6, 20.4), (12.0, 19.4), (8.4, 20.4), (8.4, 18.8), (10.8, 17.2), (10.8, 13.4), (3.6, 15.4), (3.6, 13.6),
+            (10.8, 9.6), (10.8, 5.0),
+        ])],
+        LogoIcon::Sun => {
+            let mut v = vec![Prim::Circle { cx: 12.0, cy: 12.0, r: 4.2 }];
+            for k in 0..8 {
+                let a = k as f32 * std::f32::consts::FRAC_PI_4;
+                let (c, s) = (a.cos(), a.sin());
+                let (px, py) = (-s * 0.75, c * 0.75);
+                let (r0, r1) = (6.0, 8.8);
+                v.push(Prim::Poly(vec![
+                    (12.0 + c * r0 + px, 12.0 + s * r0 + py),
+                    (12.0 + c * r1 + px, 12.0 + s * r1 + py),
+                    (12.0 + c * r1 - px, 12.0 + s * r1 - py),
+                    (12.0 + c * r0 - px, 12.0 + s * r0 - py),
+                ]));
+            }
+            v
+        }
+        LogoIcon::Moon => vec![Prim::Ring(
+            Box::new(Prim::Circle { cx: 12.0, cy: 12.0, r: 7.4 }),
+            Box::new(Prim::Circle { cx: 15.6, cy: 9.4, r: 6.2 }),
+        )],
+        LogoIcon::Leaf => {
+            let mut v = Vec::new();
+            for k in 0..=16 {
+                v.push(quad((5.4, 18.6), (5.0, 5.0), (18.6, 5.4), k as f32 / 16.0));
+            }
+            for k in 1..16 {
+                v.push(quad((18.6, 5.4), (19.0, 19.0), (5.4, 18.6), k as f32 / 16.0));
+            }
+            vec![Prim::Poly(v), Prim::Poly(vec![(4.2, 19.0), (5.2, 20.0), (8.0, 17.2), (7.0, 16.2)])]
+        }
+        LogoIcon::Paw => vec![
+            Prim::Circle { cx: 12.0, cy: 15.4, r: 3.8 },
+            Prim::Circle { cx: 7.2, cy: 10.6, r: 1.9 },
+            Prim::Circle { cx: 10.2, cy: 7.0, r: 2.0 },
+            Prim::Circle { cx: 13.8, cy: 7.0, r: 2.0 },
+            Prim::Circle { cx: 16.8, cy: 10.6, r: 1.9 },
+        ],
+        LogoIcon::Tag => vec![Prim::Ring(
+            Box::new(Prim::Poly(vec![(4.4, 4.4), (12.4, 4.4), (19.8, 11.8), (11.8, 19.8), (4.4, 12.4)])),
+            Box::new(Prim::Circle { cx: 8.6, cy: 8.6, r: 1.6 }),
+        )],
+        LogoIcon::Percent => vec![
+            Prim::Ring(Box::new(Prim::Circle { cx: 7.8, cy: 7.8, r: 2.9 }), Box::new(Prim::Circle { cx: 7.8, cy: 7.8, r: 1.4 })),
+            Prim::Ring(Box::new(Prim::Circle { cx: 16.2, cy: 16.2, r: 2.9 }), Box::new(Prim::Circle { cx: 16.2, cy: 16.2, r: 1.4 })),
+            Prim::Poly(vec![(16.4, 4.4), (18.6, 5.8), (7.6, 19.6), (5.4, 18.2)]),
+        ],
     }
 }
 
@@ -1839,7 +2011,7 @@ mod tests {
     #[test]
     fn read_back_and_tint() {
         let font = ab_glyph::FontArc::try_from_slice(epaint_default_fonts::UBUNTU_LIGHT).unwrap();
-        let text = "https://github.com/TheXian10/QRCreator";
+        let text = "https://github.com/TheXian10/SuperQR";
         let rules = Rules { ecc: Ecc::H, ..Rules::default() };
         let q = crate::qr::encode(text, &rules).unwrap();
         for (i, shape) in [IconShape::Circle, IconShape::Rounded, IconShape::None].into_iter().enumerate() {

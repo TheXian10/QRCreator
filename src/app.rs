@@ -15,6 +15,7 @@
 
 use crate::content::{Content, Kind, WifiSec};
 use crate::i18n::{self, tr, trf, Lang};
+use crate::camera;
 use crate::picker;
 use crate::platform::{self, FileKind};
 use crate::qr::{self, QrError, QrResult};
@@ -492,6 +493,17 @@ pub struct QrApp {
     egui_ctx: egui::Context,
     /// La última imagen leída no tenía ningún QR.
     scan_failed: bool,
+    /// Cámara abierta buscando un código.
+    scanner: Option<camera::Scanner>,
+    /// Última imagen de la cámara (vista previa) y su textura.
+    cam_frame: Option<RgbaImage>,
+    cam_tex: Option<egui::TextureHandle>,
+    /// Por qué no se pudo usar la cámara.
+    cam_error: Option<String>,
+    /// Android: esperando a que la persona dé permiso de cámara.
+    cam_wait_perm: bool,
+    /// Ventana con lo leído (abrir enlace, usar en el código…).
+    scan_dialog: bool,
     /// Ancho en píxeles de las miniaturas de la galería (sigue al tamaño en pantalla).
     thumb_px: u32,
 }
@@ -614,7 +626,7 @@ impl QrApp {
             icon_bg: [99, 91, 255, 255],
             icon_fg: [255, 255, 255, 255],
             icon_shape: render::IconShape::Circle,
-            icon_follow: true,
+            icon_follow: false,
             img_tint: false,
             img_tint_color: [0, 0, 0, 255],
             logo_key: String::new(),
@@ -626,6 +638,12 @@ impl QrApp {
             scan: None,
             egui_ctx: cc.egui_ctx.clone(),
             scan_failed: false,
+            scanner: None,
+            cam_frame: None,
+            cam_tex: None,
+            cam_error: None,
+            cam_wait_perm: false,
+            scan_dialog: false,
         };
         // `--icono <n>`: empieza con un icono listo como logo (para las capturas de prueba).
         if let Some(n) = args.iter().position(|a| a == "--icono").and_then(|i| args.get(i + 1)).and_then(|v| v.parse::<usize>().ok()) {
@@ -638,6 +656,11 @@ impl QrApp {
         if let Some(path) = args.iter().position(|a| a == "--leer").and_then(|i| args.get(i + 1)) {
             app.read_qr_file(Path::new(path));
             app.toast = None;
+        }
+        // `--camara`: abre la sección «Leer» con la cámara encendida (para pruebas).
+        if has("--camara") {
+            app.tab = Tab::Scan;
+            app.start_camera();
         }
         // `--color-abierto`: abre la primera ventana de color (para las capturas de prueba).
         if has("--color-abierto") {
@@ -1192,6 +1215,7 @@ impl QrApp {
             Some(text) => {
                 self.scan = Some(ScanResult { text, preview: to_texture(&self.preview_ctx(), "lectura", &thumb) });
                 self.scan_failed = false;
+                self.scan_dialog = true;
             }
             None => {
                 self.scan = None;
@@ -1204,6 +1228,137 @@ impl QrApp {
     /// Contexto de egui (para crear texturas fuera de la pintura).
     fn preview_ctx(&self) -> egui::Context {
         self.egui_ctx.clone()
+    }
+
+    /// Abre la cámara para leer un código (pide permiso si hace falta).
+    fn start_camera(&mut self) {
+        self.cam_error = None;
+        if !camera::LIVE {
+            // iPhone: la cámara del sistema hace una foto y se lee de ella.
+            self.pending_pick = Some(PickFor::Scan);
+            picker::open_system_picker(picker::Source::Camera);
+            return;
+        }
+        #[cfg(target_os = "android")]
+        if !camera::android::ensure_permission() {
+            camera::android::request_permission();
+            self.cam_wait_perm = true;
+            return;
+        }
+        self.cam_wait_perm = false;
+        self.cam_tex = None;
+        self.cam_frame = None;
+        self.scanner = Some(camera::Scanner::start());
+    }
+
+    /// Recoge lo que manda la cámara: vista previa, código encontrado o error.
+    fn poll_camera(&mut self, ctx: &egui::Context) {
+        // Android: en cuanto llega el permiso, se abre la cámara.
+        #[cfg(target_os = "android")]
+        if self.cam_wait_perm {
+            if camera::android::ensure_permission() {
+                self.start_camera();
+            } else {
+                ctx.request_repaint_after(Duration::from_millis(400));
+            }
+        }
+        // Al salir de «Leer» se cierra la cámara.
+        if self.tab != Tab::Scan {
+            self.scanner = None;
+        }
+        let Some(sc) = &self.scanner else { return };
+        let mut found = None;
+        let mut error = None;
+        while let Ok(ev) = sc.rx.try_recv() {
+            match ev {
+                camera::CamEvent::Frame { w, h, rgba } => {
+                    let ci = egui::ColorImage::from_rgba_unmultiplied([w, h], &rgba);
+                    match &mut self.cam_tex {
+                        Some(t) => t.set(ci, egui::TextureOptions::LINEAR),
+                        None => self.cam_tex = Some(ctx.load_texture("camara", ci, egui::TextureOptions::LINEAR)),
+                    }
+                    self.cam_frame = RgbaImage::from_raw(w as u32, h as u32, rgba);
+                }
+                camera::CamEvent::Found(t) => found = Some(t),
+                camera::CamEvent::Error(e) => error = Some(e),
+            }
+        }
+        ctx.request_repaint_after(Duration::from_millis(30));
+        if let Some(text) = found {
+            self.scanner = None;
+            self.cam_tex = None;
+            let frame = self.cam_frame.take().unwrap_or_else(|| RgbaImage::new(1, 1));
+            self.scan = Some(ScanResult { text, preview: to_texture(ctx, "lectura", &frame) });
+            self.scan_failed = false;
+            self.scan_dialog = true;
+        } else if let Some(e) = error {
+            self.scanner = None;
+            self.cam_tex = None;
+            if !e.is_empty() {
+                self.cam_error = Some(e);
+            }
+        }
+    }
+
+    /// Ventana con lo que se leyó: si es un enlace, ofrece abrirlo en el navegador.
+    fn scan_dialog_window(&mut self, ctx: &egui::Context) {
+        if !self.scan_dialog {
+            return;
+        }
+        let Some(r) = &self.scan else {
+            self.scan_dialog = false;
+            return;
+        };
+        let text = r.text.clone();
+        let t = text.trim();
+        let is_url = (t.starts_with("http://") || t.starts_with("https://")) && !t.contains(char::is_whitespace);
+        let mut action = 0;
+        let modal = egui::Modal::new(egui::Id::new("lectura-qr")).show(ctx, |ui| {
+            let w = (ctx.screen_rect().width() - 48.0).clamp(240.0, 420.0);
+            ui.set_width(w);
+            ui.label(RichText::new(if is_url { tr("Se encontró un enlace") } else { tr("Código leído") }).family(bold()).size(17.0));
+            ui.add_space(6.0);
+            egui::Frame::new().fill(pal().field).corner_radius(10).inner_margin(egui::Margin::same(10)).show(ui, |ui| {
+                ui.set_width(w - 20.0);
+                ui.add(egui::Label::new(RichText::new(t).monospace()).wrap());
+            });
+            if is_url {
+                hint(ui, tr("Ábrelo solo si confías en quien te dio el código."));
+            }
+            ui.add_space(8.0);
+            if is_url && primary_btn(ui, true, &format!("🌐  {}", tr("Abrir en el navegador")), Vec2::new(w, 44.0)).clicked() {
+                action = 1;
+            }
+            if ui.add(egui::Button::new(format!("✔  {}", tr("Usar en mi código"))).min_size(Vec2::new(w, 40.0))).clicked() {
+                action = 2;
+            }
+            if platform::CAN_COPY_IMAGE && ui.add(egui::Button::new(format!("📋  {}", tr("Copiar texto"))).min_size(Vec2::new(w, 36.0))).clicked() {
+                action = 3;
+            }
+            if ui.add(egui::Button::new(tr("Cerrar")).frame(false).min_size(Vec2::new(w, 34.0))).clicked() {
+                action = 4;
+            }
+        });
+        match action {
+            1 => {
+                picker::open_url(t);
+                self.scan_dialog = false;
+            }
+            2 => {
+                self.scan_dialog = false;
+                self.apply_scan(&text);
+            }
+            3 => {
+                ctx.copy_text(text.clone());
+                self.say(tr("Texto copiado."), true);
+            }
+            4 => self.scan_dialog = false,
+            _ => {
+                if modal.should_close() {
+                    self.scan_dialog = false;
+                }
+            }
+        }
     }
 
     /// Pasa el texto leído al contenido del código actual.
@@ -1222,13 +1377,61 @@ impl QrApp {
 
     /// Sección «Leer QR»: elegir una imagen y ver lo que contiene su código.
     fn tab_scan(&mut self, ui: &mut egui::Ui) {
+        // Con la cámara.
+        let mut start_cam = false;
+        let mut stop_cam = false;
+        card(ui, tr("Con la cámara"), |ui| {
+            if self.scanner.is_some() {
+                hint(ui, tr("Apunta la cámara al código. Se lee solo en cuanto aparece entero."));
+                if let Some(tex) = &self.cam_tex {
+                    let ts = tex.size_vec2();
+                    let w = ui.available_width();
+                    let k = (w / ts.x).min(360.0 / ts.y);
+                    let (rect, _) = ui.allocate_exact_size(ts * k, egui::Sense::hover());
+                    ui.painter().image(tex.id(), rect, full_uv(), Color32::WHITE);
+                    // Marco de visor en el centro.
+                    let side = rect.width().min(rect.height()) * 0.62;
+                    let v = egui::Rect::from_center_size(rect.center(), Vec2::splat(side));
+                    let (len, st) = (side * 0.18, Stroke::new(4.0f32, Color32::WHITE));
+                    for (c, dx, dy) in [(v.left_top(), 1.0, 1.0), (v.right_top(), -1.0, 1.0), (v.left_bottom(), 1.0, -1.0), (v.right_bottom(), -1.0, -1.0)] {
+                        ui.painter().line_segment([c, c + Vec2::new(len * dx, 0.0)], st);
+                        ui.painter().line_segment([c, c + Vec2::new(0.0, len * dy)], st);
+                    }
+                } else {
+                    ui.horizontal(|ui| {
+                        ui.spinner();
+                        ui.label(tr("Abriendo la cámara…"));
+                    });
+                }
+                stop_cam = ui.add(egui::Button::new(tr("Detener la cámara")).min_size(Vec2::new(ui.available_width(), 38.0))).clicked();
+            } else {
+                hint(ui, tr("Usa la cámara de tu dispositivo (la webcam en el ordenador). La primera vez el sistema te pedirá permiso."));
+                ui.add_space(4.0);
+                start_cam = primary_btn(ui, true, &format!("📷  {}", tr("Abrir la cámara")), Vec2::new(ui.available_width(), 44.0)).clicked();
+                if self.cam_wait_perm {
+                    hint(ui, tr("Concede el permiso de cámara en el aviso del sistema. Si no aparece, actívalo en los ajustes del teléfono."));
+                }
+                if let Some(e) = &self.cam_error {
+                    warn(ui, e);
+                }
+            }
+        });
+        if start_cam {
+            self.start_camera();
+        }
+        if stop_cam {
+            self.scanner = None;
+            self.cam_tex = None;
+        }
+        // Con una imagen.
         let mut pick = false;
-        card(ui, tr("Leer un código QR"), |ui| {
+        card(ui, tr("Desde una foto o imagen"), |ui| {
             hint(ui, tr("Elige una foto, una captura de pantalla o cualquier imagen donde se vea un código QR."));
             ui.add_space(4.0);
-            pick = primary_btn(ui, true, &format!("📷  {}", tr("Elegir imagen…")), Vec2::new(ui.available_width(), 44.0)).clicked();
+            pick = ui.add(egui::Button::new(format!("🖼  {}", tr("Elegir imagen…"))).min_size(Vec2::new(ui.available_width(), 44.0))).clicked();
         });
         if pick {
+            self.scanner = None;
             self.ask_image(PickFor::Scan);
         }
         if self.scan_failed {
@@ -1456,7 +1659,7 @@ impl QrApp {
     fn menu_bar(&mut self, ui: &mut egui::Ui) {
         egui::menu::bar(ui, |ui| {
             ui.spacing_mut().button_padding = Vec2::new(10.0, 4.0);
-            app_logo(ui, 20.0);
+            app_logo(ui, &self.app_icon.clone(), 20.0);
             ui.add_space(6.0);
             let item = |ui: &mut egui::Ui, text: String, keys: &str| ui.add(egui::Button::new(text).shortcut_text(keys));
             ui.menu_button(tr("Archivo"), |ui| {
@@ -1566,7 +1769,7 @@ impl QrApp {
                     self.show_about = true;
                 }
                 ui.separator();
-                ui.hyperlink_to(tr("Código abierto en GitHub"), "https://github.com/TheXian10/QRCreator");
+                ui.hyperlink_to(tr("Código abierto en GitHub"), "https://github.com/TheXian10/SuperQR");
             });
             // A la derecha: deshacer, rehacer y tema.
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -1748,8 +1951,8 @@ impl QrApp {
     /// Barra superior del teléfono: logotipo, título, deshacer/rehacer y menú.
     fn app_bar(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
-            app_logo(ui, 26.0);
-            ui.label(RichText::new(tr("Creador de QR")).family(bold()).size(16.0));
+            app_logo(ui, &self.app_icon.clone(), 26.0);
+            ui.label(RichText::new(tr("Super QR")).family(bold()).size(16.0));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = 4.0;
                 ui.menu_button(RichText::new("☰").size(18.0), |ui| {
@@ -2232,51 +2435,10 @@ impl QrApp {
                 hint(ui, &trf("En el móvil, copia tus imágenes a esta carpeta: {0}", &[&platform::sub_dir("Logos").display()]));
             }
         });
-        // Iconos listos, ya con los colores y la forma elegidos.
-        let mut picked_icon = None;
-        let bg = if self.icon_follow { self.style.fg.c1 } else { self.icon_bg };
-        let (bgc, fgc) = (Color32::from_rgb(bg[0], bg[1], bg[2]), Color32::from_rgb(self.icon_fg[0], self.icon_fg[1], self.icon_fg[2]));
-        let shape = self.icon_shape;
-        let current_icon = self.logo_icon;
-        card(ui, tr("Iconos listos"), |ui| {
-            hint(ui, tr("Toca uno para ponerlo en el centro. Debajo eliges sus colores y su forma."));
-            let gap = 8.0;
-            let avail = ui.available_width();
-            let cols = ((avail + gap) / (58.0 + gap)).floor().max(4.0);
-            let side = ((avail - gap * (cols - 1.0)) / cols).floor();
-            ui.horizontal_wrapped(|ui| {
-                ui.spacing_mut().item_spacing = Vec2::new(gap, gap);
-                for (icon, tex) in render::LogoIcon::ALL.iter().zip(&self.icons.logos) {
-                    let (rect, resp) = ui.allocate_exact_size(Vec2::splat(side), egui::Sense::click());
-                    let painter = ui.painter();
-                    let sel = current_icon == Some(*icon);
-                    let r = rect.shrink(5.0);
-                    let glyph_col = if shape == render::IconShape::None { bgc } else { fgc };
-                    match shape {
-                        render::IconShape::Circle => { painter.circle_filled(r.center(), r.width() * 0.5, bgc); }
-                        render::IconShape::Rounded => { painter.rect_filled(r, r.width() * 0.23, bgc); }
-                        render::IconShape::None => { painter.rect_filled(r, r.width() * 0.23, pal().field); }
-                    }
-                    let glyph_rect = if shape == render::IconShape::None { r.shrink(r.width() * 0.14) } else { r.shrink(r.width() * 0.2) };
-                    painter.image(tex.id(), glyph_rect, full_uv(), glyph_col);
-                    if sel || resp.hovered() {
-                        painter.rect_stroke(rect.shrink(1.0), 12.0, Stroke::new(2.0f32, if sel { ACCENT } else { ACCENT.gamma_multiply(0.5) }), egui::StrokeKind::Inside);
-                    }
-                    let resp = resp.on_hover_text(tr(icon.label())).on_hover_cursor(egui::CursorIcon::PointingHand);
-                    if resp.clicked() {
-                        picked_icon = Some(*icon);
-                    }
-                }
-            });
-        });
-        if let Some(icon) = picked_icon {
-            self.set_icon_logo(icon);
-            self.style.logo_round = false;
-            self.style.logo_bg = LogoBg::Circle;
-        }
         // Colores y forma del icono.
         if self.logo_icon.is_some() {
-            card(ui, tr("Color del icono"), |ui| {
+            card(ui, tr("Color del logo"), |ui| {
+                hint(ui, tr("El logo tiene sus propios colores: cambiarlos no afecta al código."));
                 let items = [
                     (render::IconShape::Circle, tr("Círculo")),
                     (render::IconShape::Rounded, tr("Cuadrado redondeado")),
@@ -2314,6 +2476,48 @@ impl QrApp {
                     swatches(ui, &FG_SWATCHES, &mut self.img_tint_color);
                 }
             });
+        }
+        // Iconos listos, ya con los colores y la forma elegidos.
+        let mut picked_icon = None;
+        let bg = if self.icon_follow { self.style.fg.c1 } else { self.icon_bg };
+        let (bgc, fgc) = (Color32::from_rgb(bg[0], bg[1], bg[2]), Color32::from_rgb(self.icon_fg[0], self.icon_fg[1], self.icon_fg[2]));
+        let shape = self.icon_shape;
+        let current_icon = self.logo_icon;
+        card(ui, tr("Iconos listos"), |ui| {
+            hint(ui, tr("Toca uno para ponerlo en el centro. Arriba eliges sus colores y su forma."));
+            let gap = 8.0;
+            let avail = ui.available_width();
+            let cols = ((avail + gap) / (58.0 + gap)).floor().max(4.0);
+            let side = ((avail - gap * (cols - 1.0)) / cols).floor();
+            ui.horizontal_wrapped(|ui| {
+                ui.spacing_mut().item_spacing = Vec2::new(gap, gap);
+                for (icon, tex) in render::LogoIcon::ALL.iter().zip(&self.icons.logos) {
+                    let (rect, resp) = ui.allocate_exact_size(Vec2::splat(side), egui::Sense::click());
+                    let painter = ui.painter();
+                    let sel = current_icon == Some(*icon);
+                    let r = rect.shrink(5.0);
+                    let glyph_col = if shape == render::IconShape::None { bgc } else { fgc };
+                    match shape {
+                        render::IconShape::Circle => { painter.circle_filled(r.center(), r.width() * 0.5, bgc); }
+                        render::IconShape::Rounded => { painter.rect_filled(r, r.width() * 0.23, bgc); }
+                        render::IconShape::None => { painter.rect_filled(r, r.width() * 0.23, pal().field); }
+                    }
+                    let glyph_rect = if shape == render::IconShape::None { r.shrink(r.width() * 0.14) } else { r.shrink(r.width() * 0.2) };
+                    painter.image(tex.id(), glyph_rect, full_uv(), glyph_col);
+                    if sel || resp.hovered() {
+                        painter.rect_stroke(rect.shrink(1.0), 12.0, Stroke::new(2.0f32, if sel { ACCENT } else { ACCENT.gamma_multiply(0.5) }), egui::StrokeKind::Inside);
+                    }
+                    let resp = resp.on_hover_text(tr(icon.label())).on_hover_cursor(egui::CursorIcon::PointingHand);
+                    if resp.clicked() {
+                        picked_icon = Some(*icon);
+                    }
+                }
+            });
+        });
+        if let Some(icon) = picked_icon {
+            self.set_icon_logo(icon);
+            self.style.logo_round = false;
+            self.style.logo_bg = LogoBg::Circle;
         }
         if ask {
             self.ask_logo();
@@ -2604,7 +2808,7 @@ impl QrApp {
                 ui.horizontal(|ui| {
                     ui.image((self.app_icon.id(), Vec2::splat(56.0)));
                     ui.vertical(|ui| {
-                        ui.label(RichText::new(tr("Creador de QR")).family(bold()).size(20.0));
+                        ui.label(RichText::new(tr("Super QR")).family(bold()).size(20.0));
                         ui.label(RichText::new(trf("Versión {0}", &[&env!("CARGO_PKG_VERSION")])).color(pal().hint));
                     });
                 });
@@ -2641,7 +2845,7 @@ impl QrApp {
                     });
                 });
                 ui.add_space(8.0);
-                ui.hyperlink_to(format!("🔗 {}", tr("Código abierto en GitHub")), "https://github.com/TheXian10/QRCreator");
+                ui.hyperlink_to(format!("🔗 {}", tr("Código abierto en GitHub")), "https://github.com/TheXian10/SuperQR");
             });
         if !open {
             self.show_about = false;
@@ -2852,9 +3056,11 @@ impl eframe::App for QrApp {
 
         self.track_history(ctx);
         self.poll_system_picker();
+        self.poll_camera(ctx);
         self.file_list_window(ctx);
         self.source_choice_window(ctx);
         self.gallery_window(ctx);
+        self.scan_dialog_window(ctx);
         self.about_window(ctx);
         self.show_toast(ctx);
         self.handle_screenshot(ctx);
@@ -3005,19 +3211,9 @@ fn full_uv() -> egui::Rect {
     egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0))
 }
 
-/// Pequeño logotipo del programa, dibujado con figuras.
-fn app_logo(ui: &mut egui::Ui, size: f32) {
-    let (r, _) = ui.allocate_exact_size(Vec2::splat(size), egui::Sense::hover());
-    let p = ui.painter();
-    p.rect_filled(r, size * 0.26, ACCENT);
-    let u = r.width() / 10.0;
-    for (cx, cy) in [(1.5, 1.5), (5.5, 1.5), (1.5, 5.5)] {
-        let eye = egui::Rect::from_min_size(r.min + Vec2::new(cx * u, cy * u), Vec2::splat(3.0 * u));
-        p.rect_stroke(eye, u, Stroke::new(u * 0.75, Color32::WHITE), egui::StrokeKind::Inside);
-    }
-    for (cx, cy) in [(6.0, 6.0), (7.5, 7.5), (6.0, 7.5), (7.5, 5.5)] {
-        p.circle_filled(r.min + Vec2::new((cx + 0.5) * u, (cy + 0.5) * u), u * 0.55, Color32::WHITE);
-    }
+/// Pequeño logotipo del programa (el logo de Super QR).
+fn app_logo(ui: &mut egui::Ui, tex: &egui::TextureHandle, size: f32) {
+    ui.add(egui::Image::new((tex.id(), Vec2::splat(size))).corner_radius(size * 0.22));
 }
 
 /// Botón de deshacer (flecha curva a la izquierda) o rehacer (a la derecha), dibujado a mano

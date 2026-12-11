@@ -1,4 +1,4 @@
-//! # Creador de QR
+//! # Super QR
 //!
 //! Programa para crear códigos QR sin internet, con todas las reglas de la norma y muchas
 //! opciones de diseño. Funciona en Windows, Linux y macOS (escritorio) y se puede compilar
@@ -14,6 +14,7 @@
 //! - [`platform`]: lo que cambia entre escritorio y móvil (archivos, portapapeles).
 
 pub mod app;
+pub mod camera;
 pub mod content;
 pub mod i18n;
 pub mod picker;
@@ -63,8 +64,8 @@ pub fn run() -> eframe::Result<()> {
         .unwrap_or([1320.0, 860.0]);
 
     let mut viewport = egui::ViewportBuilder::default()
-        .with_title("QR Creator")
-        .with_app_id("qr-creator")
+        .with_title("Super QR")
+        .with_app_id("super-qr")
         .with_icon(window_icon())
         .with_inner_size(size)
         .with_min_inner_size([420.0, 560.0]);
@@ -96,7 +97,7 @@ pub fn run() -> eframe::Result<()> {
         options.renderer = eframe::Renderer::Wgpu;
     }
 
-    eframe::run_native("QR Creator", options, Box::new(move |cc| Ok(Box::new(app::QrApp::new(cc, shot)))))
+    eframe::run_native("Super QR", options, Box::new(move |cc| Ok(Box::new(app::QrApp::new(cc, shot)))))
 }
 
 /// Icono de la ventana y de la barra de tareas (dibujado por el propio programa).
@@ -117,7 +118,7 @@ fn android_main(app: winit::platform::android::activity::AndroidApp) {
     // wgpu (Vulkan) dibuja el texto con precisión completa; con OpenGL salía rayado.
     let options = eframe::NativeOptions { android_app: Some(app), renderer: eframe::Renderer::Wgpu, ..Default::default() };
     let _ = eframe::run_native(
-        "QR Creator",
+        "Super QR",
         options,
         Box::new(|cc| Ok(Box::new(app::QrApp::new(cc, None)))),
     );

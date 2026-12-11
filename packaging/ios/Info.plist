@@ -6,13 +6,13 @@
 <plist version="1.0">
 <dict>
     <key>CFBundleName</key>
-    <string>QR Creator</string>
+    <string>Super QR</string>
     <key>CFBundleDisplayName</key>
-    <string>QR Creator</string>
+    <string>Super QR</string>
     <key>CFBundleIdentifier</key>
     <string>io.github.thexian10.qrcreator</string>
     <key>CFBundleExecutable</key>
-    <string>creador-qr</string>
+    <string>super-qr</string>
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
@@ -59,6 +59,8 @@
         <string>UIInterfaceOrientationLandscapeLeft</string>
         <string>UIInterfaceOrientationLandscapeRight</string>
     </array>
+    <key>NSCameraUsageDescription</key>
+    <string>Para leer códigos QR con la cámara. La foto no sale de tu iPhone.</string>
     <key>NSPhotoLibraryUsageDescription</key>
     <string>Para elegir una imagen como logo o leer un código QR de una foto.</string>
     <key>UIFileSharingEnabled</key>
